@@ -1,0 +1,10 @@
+# Mocks of the other teams, generated/written from the contracts.
+# Lets Team A work without the real switch running.
+services:
+  switch-stub:
+    image: wiremock/wiremock:3.9.1
+    command: ["--global-response-templating", "--verbose"]
+    ports:
+      - "9001:8080"
+    volumes:
+      - ./switch:/home/wiremock

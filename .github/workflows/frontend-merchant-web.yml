@@ -1,0 +1,35 @@
+name: frontend-merchant-web
+
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/merchant-web/**", ".github/workflows/frontend-merchant-web.yml"]
+  pull_request:
+    paths: ["frontend/merchant-web/**", ".github/workflows/frontend-merchant-web.yml"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/merchant-web
+    steps:
+      - uses: actions/checkout@v4
+      # Skip everything until the Angular project has been generated (package.json exists).
+      # hashFiles() is not allowed in a job-level "if", so the check is a step.
+      - id: app
+        working-directory: .
+        run: |
+          if [ -f frontend/merchant-web/package.json ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; echo "No package.json yet: skipping."; fi
+      - if: steps.app.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/merchant-web/package-lock.json
+      - if: steps.app.outputs.exists == 'true'
+        run: npm ci
+      - if: steps.app.outputs.exists == 'true'
+        run: npm run build
+      - if: steps.app.outputs.exists == 'true'
+        run: npm test -- --watch=false --browsers=ChromeHeadless
