@@ -1,7 +1,8 @@
-{
+﻿{
+  "priority": 10,
   "request": {
     "method": "POST",
-    "urlPath": "/api/v1/authorizations"
+    "urlPath": "/api/switch/authorizations"
   },
   "response": {
     "status": 200,
@@ -12,7 +13,7 @@
       "transactionId": "{{jsonPath request.body '$.transactionId'}}",
       "status": "AUTORISEE",
       "authorizationCode": "A1B2C3",
-      "respondedAt": "2027-01-15T10:00:00Z"
+      "respondedAt": "{{now}}"
     },
     "transformers": [
       "response-template"

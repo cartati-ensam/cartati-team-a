@@ -1,0 +1,32 @@
+﻿{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/switch/authorizations",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.amountMinor == 8888)]"
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.otp",
+          "absent": "(absent)"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+      "status": "OTP_REQUIRED",
+      "respondedAt": "{{now}}"
+    },
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

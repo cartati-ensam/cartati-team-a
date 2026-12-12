@@ -1,0 +1,21 @@
+﻿{
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/api/switch/authorizations/[^/]+"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "transactionId": "{{request.pathSegments.[3]}}",
+      "status": "AUTORISEE",
+      "authorizationCode": "POLL01",
+      "respondedAt": "{{now}}"
+    },
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

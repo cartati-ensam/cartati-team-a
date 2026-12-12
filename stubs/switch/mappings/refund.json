@@ -1,0 +1,21 @@
+﻿{
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/switch/refunds"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "refundId": "{{jsonPath request.body '$.refundId'}}",
+      "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+      "status": "REMBOURSEE",
+      "respondedAt": "{{now}}"
+    },
+    "transformers": [
+      "response-template"
+    ]
+  }
+}
