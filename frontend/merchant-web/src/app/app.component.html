@@ -1,0 +1,17 @@
+<header class="topbar">
+  <div class="topbar-inner">
+    <a routerLink="/shop" class="brand">CARTATI · Boutique &amp; Commerçant</a>
+    <nav class="nav">
+      <a routerLink="/shop" routerLinkActive="active">Boutique</a>
+      <a routerLink="/checkout" routerLinkActive="active">
+        Paiement ({{ cart.itemCount() }})
+      </a>
+      <a routerLink="/terminal" routerLinkActive="active">Terminal</a>
+      <a routerLink="/merchant" routerLinkActive="active">Espace Commerçant</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page-container">
+  <router-outlet />
+</main>
