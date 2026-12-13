@@ -1,0 +1,27 @@
+﻿{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/switch/authorizations",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.amountMinor == 1007)]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+      "status": "REFUSEE",
+      "refusalCode": "BANQUE_INDISPONIBLE",
+      "respondedAt": "{{now}}"
+    },
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+﻿{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/switch/authorizations",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.amountMinor == 9999)]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "fixedDelayMilliseconds": 6000,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+      "status": "AUTORISEE",
+      "authorizationCode": "SLOW01",
+      "respondedAt": "{{now}}"
+    },
+    "transformers": [
+      "response-template"
+    ]
+  }
+}
