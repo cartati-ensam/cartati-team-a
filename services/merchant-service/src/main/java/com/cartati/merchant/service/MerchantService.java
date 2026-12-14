@@ -1,0 +1,76 @@
+package com.cartati.merchant.service;
+
+import com.cartati.merchant.domain.Merchant;
+import com.cartati.merchant.domain.MerchantStatus;
+import com.cartati.merchant.dto.MerchantCreateRequest;
+import com.cartati.merchant.dto.MerchantResponse;
+import com.cartati.merchant.dto.MerchantUpdateRequest;
+import com.cartati.merchant.exception.ConflictException;
+import com.cartati.merchant.exception.NotFoundException;
+import com.cartati.merchant.mapper.MerchantMapper;
+import com.cartati.merchant.repository.MerchantRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class MerchantService {
+
+    private final MerchantRepository merchantRepository;
+    private final MerchantMapper merchantMapper;
+
+    public MerchantService(MerchantRepository merchantRepository, MerchantMapper merchantMapper) {
+        this.merchantRepository = merchantRepository;
+        this.merchantMapper = merchantMapper;
+    }
+
+    @Transactional
+    public MerchantResponse create(MerchantCreateRequest request) {
+        if (merchantRepository.existsByLegalId(request.legalId())) {
+            throw new ConflictException("MERCHANT_LEGAL_ID_CONFLICT", "A merchant with this legalId already exists");
+        }
+        Merchant merchant = new Merchant();
+        merchant.setName(request.name());
+        merchant.setLegalId(request.legalId());
+        merchant.setStatus(request.status() != null ? request.status() : MerchantStatus.ACTIVE);
+        merchant.setOwnerUserId(request.ownerUserId());
+        return merchantMapper.toResponse(merchantRepository.save(merchant));
+    }
+
+    @Transactional(readOnly = true)
+    public List<MerchantResponse> list() {
+        return merchantRepository.findAll().stream().map(merchantMapper::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public MerchantResponse get(UUID merchantId) {
+        return merchantMapper.toResponse(findMerchant(merchantId));
+    }
+
+    @Transactional
+    public MerchantResponse update(UUID merchantId, MerchantUpdateRequest request) {
+        Merchant merchant = findMerchant(merchantId);
+        if (merchantRepository.existsByLegalIdAndIdNot(request.legalId(), merchantId)) {
+            throw new ConflictException("MERCHANT_LEGAL_ID_CONFLICT", "A merchant with this legalId already exists");
+        }
+        merchant.setName(request.name());
+        merchant.setLegalId(request.legalId());
+        merchant.setStatus(request.status());
+        merchant.setOwnerUserId(request.ownerUserId());
+        return merchantMapper.toResponse(merchantRepository.save(merchant));
+    }
+
+    @Transactional
+    public void delete(UUID merchantId) {
+        Merchant merchant = findMerchant(merchantId);
+        merchantRepository.delete(merchant);
+    }
+
+    @Transactional(readOnly = true)
+    public Merchant findMerchant(UUID merchantId) {
+        return merchantRepository.findById(merchantId)
+                .orElseThrow(() -> new NotFoundException("Merchant not found: " + merchantId));
+    }
+}
