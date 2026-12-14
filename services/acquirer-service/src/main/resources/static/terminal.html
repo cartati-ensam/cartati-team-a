@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CARTATI - Terminal de paiement simulé</title>
+  <style>
+    :root { --bg:#f6f8fb; --card:#fff; --ink:#1f2937; --muted:#6b7280; --accent:#0f766e; --danger:#b91c1c; --border:#dbe3ee; }
+    body { margin:0; font-family: "Segoe UI", Tahoma, sans-serif; background:linear-gradient(180deg,#eef6f5 0,#f6f8fb 40%); color:var(--ink); }
+    .wrap { max-width: 760px; margin: 32px auto; padding: 0 16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:24px; box-shadow:0 6px 20px rgba(15,23,42,.06); }
+    h1 { margin:0 0 6px; font-size:28px; }
+    p.sub { margin:0 0 20px; color:var(--muted); }
+    .grid { display:grid; grid-template-columns: 1fr 1fr; gap:14px; }
+    .field { display:flex; flex-direction:column; gap:6px; }
+    .field.full { grid-column: 1 / -1; }
+    label { font-size:14px; font-weight:600; }
+    input { padding:11px 12px; border:1px solid #cfd8e3; border-radius:8px; font-size:15px; }
+    input:focus { outline:2px solid #99d5cf; border-color:var(--accent); }
+    .hint { font-size:12px; color:var(--muted); }
+    .actions { margin-top:18px; display:flex; gap:10px; align-items:center; }
+    button { background:var(--accent); color:#fff; border:none; padding:11px 18px; border-radius:8px; font-size:15px; font-weight:600; cursor:pointer; }
+    button:disabled { opacity:.6; cursor:wait; }
+    .error { color:var(--danger); font-size:14px; margin-top:10px; min-height:20px; white-space:pre-wrap; }
+    .result { margin-top:20px; padding:16px; border-radius:10px; background:#f0fdfa; border:1px solid #99f6e4; display:none; }
+    .result h2 { margin:0 0 10px; font-size:18px; color:#115e59; }
+    .row { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px dashed #cce8e5; gap:16px; }
+    .row:last-child { border-bottom:none; }
+    .k { color:var(--muted); }
+    .v { font-weight:600; word-break:break-word; text-align:right; }
+    .pan-display { font-size:20px; letter-spacing:1px; font-variant-numeric: tabular-nums; }
+    .badge { display:inline-block; padding:3px 10px; border-radius:999px; background:#ccfbf1; color:#115e59; font-size:13px; }
+    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Terminal de paiement simulé</h1>
+      <p class="sub">Saisie carte &rarr; validation format &rarr; envoi vers acquirer-service. Le PAN est masqué à l'affichage.</p>
+
+      <form id="payForm" novalidate>
+        <div class="grid">
+          <div class="field full">
+            <label for="pan">Numéro de carte (PAN)</label>
+            <input id="pan" name="pan" inputmode="numeric" autocomplete="off" placeholder="4970 1000 0000 1236" maxlength="23" required />
+            <div class="hint">13 à 19 chiffres. Affiché masqué après envoi.</div>
+          </div>
+          <div class="field">
+            <label for="expiry">Expiration (MM/YY)</label>
+            <input id="expiry" name="expiry" placeholder="12/28" maxlength="5" autocomplete="off" required />
+          </div>
+          <div class="field">
+            <label for="cvv">CVV</label>
+            <input id="cvv" name="cvv" inputmode="numeric" type="password" placeholder="123" maxlength="3" autocomplete="off" required />
+            <div class="hint">3 chiffres. Jamais stocké ni journalisé.</div>
+          </div>
+          <div class="field">
+            <label for="amountMinor">Montant (centimes)</label>
+            <input id="amountMinor" name="amountMinor" inputmode="numeric" type="number" min="1" step="1" value="1250" required />
+          </div>
+          <div class="field">
+            <label for="currency">Devise (ISO 4217)</label>
+            <input id="currency" name="currency" value="MAD" maxlength="3" pattern="[A-Z]{3}" required />
+          </div>
+          <div class="field full">
+            <label for="merchantId">Merchant ID (optionnel)</label>
+            <input id="merchantId" name="merchantId" placeholder="MERCHANT-001" />
+          </div>
+        </div>
+        <div class="actions">
+          <button id="submitBtn" type="submit">Envoyer le paiement</button>
+          <span id="busy" class="hint" style="display:none;">Envoi en cours...</span>
+        </div>
+        <div id="error" class="error"></div>
+      </form>
+
+      <div id="result" class="result" aria-live="polite">
+        <h2>Résultat <span id="statusBadge" class="badge"></span></h2>
+        <div class="row"><span class="k">PAN (masqué)</span><span class="v pan-display" id="rPan"></span></div>
+        <div class="row"><span class="k">Transaction</span><span class="v" id="rTx"></span></div>
+        <div class="row"><span class="k">Montant</span><span class="v" id="rAmount"></span></div>
+        <div class="row"><span class="k">Marchand</span><span class="v" id="rMerchant"></span></div>
+        <div class="row"><span class="k">Reçu à (UTC)</span><span class="v" id="rAt"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('payForm');
+    const errorEl = document.getElementById('error');
+    const resultEl = document.getElementById('result');
+    const submitBtn = document.getElementById('submitBtn');
+    const busy = document.getElementById('busy');
+
+    function digitsOnly(s) { return (s || '').replace(/\D/g, ''); }
+    function maskPan(pan) {
+      const d = digitsOnly(pan);
+      if (d.length < 10) return '******';
+      const stars = '*'.repeat(Math.max(6, d.length - 10));
+      return d.slice(0, 6) + stars + d.slice(-4);
+    }
+    function luhn(pan) {
+      const d = digitsOnly(pan);
+      let sum = 0, dbl = false;
+      for (let i = d.length - 1; i >= 0; i--) {
+        let n = parseInt(d[i], 10);
+        if (dbl) { n *= 2; if (n > 9) n -= 9; }
+        sum += n; dbl = !dbl;
+      }
+      return d.length >= 13 && sum % 10 === 0;
+    }
+    function validExpiry(v) {
+      const m = /^(0[1-9]|1[0-2])\/([0-9]{2})$/.exec(v || '');
+      if (!m) return false;
+      const month = parseInt(m[1], 10);
+      const year = 2000 + parseInt(m[2], 10);
+      const now = new Date();
+      const curY = now.getUTCFullYear();
+      const curM = now.getUTCMonth() + 1;
+      return year > curY || (year === curY && month >= curM);
+    }
+
+    function setError(msg) { errorEl.textContent = msg || ''; }
+    function showResult(data) {
+      document.getElementById('rPan').textContent = data.maskedPan || maskPan(document.getElementById('pan').value);
+      document.getElementById('rTx').textContent = data.transactionId || '';
+      document.getElementById('rAmount').textContent = data.amountMinor + ' ' + data.currency;
+      document.getElementById('rMerchant').textContent = data.merchantId || '-';
+      document.getElementById('rAt').textContent = data.receivedAt || '';
+      document.getElementById('statusBadge').textContent = data.status || 'RECU';
+      resultEl.style.display = 'block';
+    }
+
+    // light formatting
+    document.getElementById('pan').addEventListener('input', (e) => {
+      const d = digitsOnly(e.target.value).slice(0, 19);
+      e.target.value = d.replace(/(.{4})/g, '$1 ').trim();
+    });
+    document.getElementById('expiry').addEventListener('input', (e) => {
+      let d = digitsOnly(e.target.value).slice(0, 4);
+      if (d.length >= 3) d = d.slice(0,2) + '/' + d.slice(2);
+      e.target.value = d;
+    });
+    document.getElementById('cvv').addEventListener('input', (e) => {
+      e.target.value = digitsOnly(e.target.value).slice(0, 3);
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      setError('');
+      resultEl.style.display = 'none';
+
+      const pan = digitsOnly(document.getElementById('pan').value);
+      const expiry = document.getElementById('expiry').value.trim();
+      const cvv = digitsOnly(document.getElementById('cvv').value);
+      const amountMinor = Number(document.getElementById('amountMinor').value);
+      const currency = document.getElementById('currency').value.trim().toUpperCase();
+      const merchantId = document.getElementById('merchantId').value.trim() || null;
+
+      const errors = [];
+      if (!/^[0-9]{13,19}$/.test(pan)) errors.push('PAN invalide: 13 à 19 chiffres.');
+      else if (!luhn(pan)) errors.push('PAN invalide: échec du contrôle Luhn.');
+      if (!/^(0[1-9]|1[0-2])\/[0-9]{2}$/.test(expiry)) errors.push('Expiration invalide: format MM/YY.');
+      else if (!validExpiry(expiry)) errors.push('Carte expirée.');
+      if (!/^[0-9]{3}$/.test(cvv)) errors.push('CVV invalide: exactement 3 chiffres.');
+      if (!Number.isInteger(amountMinor) || amountMinor < 1) errors.push('Montant invalide: entier >= 1 (centimes).');
+      if (!/^[A-Z]{3}$/.test(currency)) errors.push('Devise invalide: code ISO 4217 (ex. MAD).');
+      if (errors.length) { setError(errors.join('\n')); return; }
+
+      submitBtn.disabled = true;
+      busy.style.display = 'inline';
+      try {
+        const res = await fetch('/api/terminal/payments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pan, expiry, cvv, amountMinor, currency, merchantId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = data.detail || data.message || ('Erreur HTTP ' + res.status);
+          setError(msg);
+          return;
+        }
+        showResult(data);
+        document.getElementById('cvv').value = ''; // never keep CVV
+        document.getElementById('pan').value = data.maskedPan || maskPan(pan); // PAN masked on display
+      } catch (err) {
+        setError('Erreur réseau: ' + err.message);
+      } finally {
+        submitBtn.disabled = false;
+        busy.style.display = 'none';
+      }
+    });
+  </script>
+</body>
+</html>
