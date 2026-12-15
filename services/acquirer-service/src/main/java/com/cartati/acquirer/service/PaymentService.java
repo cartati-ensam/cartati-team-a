@@ -1,124 +1,123 @@
 package com.cartati.acquirer.service;
 
-import com.cartati.acquirer.domain.OutboxEvent;
+import com.cartati.acquirer.client.SwitchAuthorizationRequest;
+import com.cartati.acquirer.client.SwitchAuthorizationResponse;
+import com.cartati.acquirer.client.SwitchClient;
 import com.cartati.acquirer.domain.Payment;
-import com.cartati.acquirer.domain.PaymentStatusHistory;
 import com.cartati.acquirer.dto.CreatePaymentRequest;
 import com.cartati.acquirer.dto.PaymentResponse;
-import com.cartati.acquirer.exception.PaymentNotFoundException;
-import com.cartati.acquirer.repository.OutboxEventRepository;
-import com.cartati.acquirer.repository.PaymentRepository;
-import com.cartati.acquirer.repository.PaymentStatusHistoryRepository;
-import com.cartati.common.card.PanMasking;
 import com.cartati.common.logging.TransactionMdc;
 import com.cartati.common.money.Money;
 import com.cartati.common.status.TransactionStatus;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.cartati.common.time.DateTimes;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClientException;
 
 @Service
 public class PaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
-    private static final String STATUS_CHANGED_EVENT = "transaction.status.changed";
+    private static final String DEFAULT_CHANNEL = "ECOMMERCE";
+    private static final String DEFAULT_COUNTRY = "MA";
 
-    private final PaymentRepository paymentRepository;
-    private final PaymentStatusHistoryRepository historyRepository;
-    private final OutboxEventRepository outboxRepository;
-    private final ObjectMapper objectMapper;
+    private final PaymentTransactionStore store;
+    private final SwitchClient switchClient;
 
-    public PaymentService(
-            PaymentRepository paymentRepository,
-            PaymentStatusHistoryRepository historyRepository,
-            OutboxEventRepository outboxRepository,
-            ObjectMapper objectMapper) {
-        this.paymentRepository = paymentRepository;
-        this.historyRepository = historyRepository;
-        this.outboxRepository = outboxRepository;
-        this.objectMapper = objectMapper;
+    public PaymentService(PaymentTransactionStore store, SwitchClient switchClient) {
+        this.store = store;
+        this.switchClient = switchClient;
     }
 
-    @Transactional
     public PaymentResponse createTransaction(CreatePaymentRequest request) {
         Money amount = Money.ofMinor(request.amountMinor(), request.currency());
+        Instant now = Instant.now();
 
-        Optional<Payment> existing = paymentRepository.findByIdempotencyKey(request.idempotencyKey());
-        if (existing.isPresent()) {
-            Payment payment = existing.get();
-            TransactionMdc.set(payment.getTransactionId());
-            log.info("Idempotent replay for payment status={} amount={} {}",
-                    payment.getStatus(), payment.amountAsBigDecimal(request.currency()), request.currency());
+        Payment payment = resolveOrCreatePayment(request, amount, now);
+        TransactionMdc.set(payment.getTransactionId());
+
+        if (isFinal(payment.getStatus())) {
+            log.info("Returning stored payment status={} amount={} {}",
+                    payment.getStatus(), amount.toBigDecimal(), amount.currencyCode());
             return PaymentResponse.from(payment, request.currency());
         }
 
-        UUID transactionId = UUID.randomUUID();
-        TransactionMdc.set(transactionId);
+        if (payment.getStatus() == TransactionStatus.OTP_REQUIRED
+                && (request.otp() == null || request.otp().isBlank())) {
+            log.info("Payment awaiting OTP submission");
+            return PaymentResponse.from(payment, request.currency());
+        }
 
-        String maskedPan = PanMasking.mask(request.pan());
-        String cardBin = maskedPan.substring(0, 6);
-        Instant now = Instant.now();
+        SwitchAuthorizationRequest switchReq = new SwitchAuthorizationRequest(
+                payment.getTransactionId(),
+                amount.amountMinor(),
+                amount.currencyCode(),
+                request.pan(),
+                request.expiry(),
+                request.cvv(),
+                request.otp(),
+                request.channel() != null ? request.channel() : DEFAULT_CHANNEL,
+                request.merchantId().toString(),
+                request.merchantCountry() != null ? request.merchantCountry() : DEFAULT_COUNTRY,
+                DateTimes.format(now));
 
-        Payment payment = Payment.createPending(
-                transactionId,
-                request.idempotencyKey(),
-                request.merchantId(),
-                request.terminalId(),
-                amount,
-                cardBin,
-                maskedPan,
-                now);
-        paymentRepository.save(payment);
+        try {
+            SwitchAuthorizationResponse switchRes = switchClient.authorize(switchReq);
+            if (switchRes == null || switchRes.status() == null) {
+                log.warn("Empty response from switch; keeping payment EN_ATTENTE");
+                return PaymentResponse.from(payment, request.currency());
+            }
 
-        historyRepository.save(PaymentStatusHistory.record(
-                transactionId,
-                null,
-                TransactionStatus.EN_ATTENTE,
-                "Transaction created by acquirer",
-                now));
+            Payment updated = store.applyDecision(
+                    payment.getTransactionId(),
+                    switchRes.status(),
+                    switchRes.refusalCode(),
+                    request.currency(),
+                    Instant.now());
 
-        outboxRepository.save(OutboxEvent.pending(
-                transactionId,
-                STATUS_CHANGED_EVENT,
-                serializeOutboxPayload(payment, request.currency(), now),
-                now));
+            log.info("Switch decision applied status={} refusalCode={} amount={} {}",
+                    updated.getStatus(), updated.getRefusalCode(),
+                    amount.toBigDecimal(), amount.currencyCode());
 
-        log.info("Created acquirer transaction status={} amount={} {} pan={}",
-                payment.getStatus(), amount.toBigDecimal(), amount.currencyCode(), maskedPan);
-
-        return PaymentResponse.from(payment, request.currency());
+            return PaymentResponse.from(updated, request.currency(), switchRes.authorizationCode());
+        } catch (RestClientException ex) {
+            // Rule P1: never accepted by default; timeout or unavailable -> stays EN_ATTENTE.
+            log.warn("Switch call failed or timed out; payment remains EN_ATTENTE: {}", ex.getMessage());
+            return PaymentResponse.from(payment, request.currency());
+        }
     }
 
-    @Transactional(readOnly = true)
     public PaymentResponse getTransaction(UUID transactionId) {
         TransactionMdc.set(transactionId);
-        Payment payment = paymentRepository.findById(transactionId)
-                .orElseThrow(() -> new PaymentNotFoundException(transactionId));
+        Payment payment = store.getById(transactionId);
         log.info("Fetched acquirer transaction status={}", payment.getStatus());
         return PaymentResponse.from(payment, Money.MAD);
     }
 
-    private String serializeOutboxPayload(Payment payment, String currency, Instant occurredAt) {
-        Map<String, Object> payload = Map.of(
-                "eventId", UUID.randomUUID().toString(),
-                "transactionId", payment.getTransactionId().toString(),
-                "merchantId", payment.getMerchantId().toString(),
-                "amountMinor", payment.getAmountCents(),
-                "currency", currency,
-                "status", payment.getStatus().name(),
-                "panMasked", payment.getPanMasked(),
-                "occurredAt", occurredAt.toString());
-        try {
-            return objectMapper.writeValueAsString(payload);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Failed to serialize outbox payload", e);
+    private Payment resolveOrCreatePayment(CreatePaymentRequest request, Money amount, Instant now) {
+        if (request.transactionId() != null) {
+            return store.getById(request.transactionId());
         }
+        Optional<Payment> existing = store.findByIdempotencyKey(request.idempotencyKey());
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        Payment created = store.createPending(request, amount, now);
+        TransactionMdc.set(created.getTransactionId());
+        log.info("Created acquirer transaction status={} amount={} {} pan={}",
+                created.getStatus(), amount.toBigDecimal(), amount.currencyCode(), created.getPanMasked());
+        return created;
+    }
+
+    private static boolean isFinal(TransactionStatus status) {
+        return status == TransactionStatus.AUTORISEE
+                || status == TransactionStatus.REFUSEE
+                || status == TransactionStatus.ANNULEE
+                || status == TransactionStatus.CAPTUREE
+                || status == TransactionStatus.REMBOURSEE;
     }
 }
