@@ -88,6 +88,12 @@ public class Payment {
         return payment;
     }
 
+    public void applySwitchDecision(TransactionStatus nextStatus, RefusalCode refusalCode, Instant now) {
+        this.status = this.status.transitionTo(nextStatus);
+        this.refusalCode = nextStatus == TransactionStatus.REFUSEE ? refusalCode : null;
+        this.updatedAt = now;
+    }
+
     public Money toMoney(String currencyCode) {
         return Money.ofMinor(amountCents, currencyCode);
     }

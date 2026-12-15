@@ -48,3 +48,7 @@ management:
 logging:
   pattern:
     level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-},txn=%X{transactionId:-}]"
+
+switch:
+  base-url: ${SWITCH_URL:http://localhost:9001}
+  timeout-ms: ${SWITCH_TIMEOUT_MS:5000}

@@ -8,6 +8,7 @@ import java.util.UUID;
 
 public record CreatePaymentRequest(
         @NotBlank String idempotencyKey,
+        UUID transactionId,
         @NotNull UUID merchantId,
         UUID terminalId,
         @NotNull @Min(1) Long amountMinor,
@@ -15,6 +16,8 @@ public record CreatePaymentRequest(
         @NotBlank @Pattern(regexp = "^[0-9]{13,19}$") String pan,
         @NotBlank @Pattern(regexp = "^(0[1-9]|1[0-2])/[0-9]{2}$") String expiry,
         @Pattern(regexp = "^[0-9]{3}$") String cvv,
-        String channel
+        @Pattern(regexp = "^[0-9]{6}$") String otp,
+        String channel,
+        @Pattern(regexp = "^[A-Z]{2}$") String merchantCountry
 ) {
 }
