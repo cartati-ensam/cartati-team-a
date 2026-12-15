@@ -1,0 +1,6 @@
+<configuration>
+    <include resource="com/cartati/common/logging/console-appender.xml"/>
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

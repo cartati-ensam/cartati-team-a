@@ -30,7 +30,10 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          server-id: github
       - name: Build, unit + integration tests (Testcontainers)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./mvnw -B -pl services/acquirer-service -am verify
       # - name: Contract tests  (add in Sprint 0 — a failure blocks the merge)
 
