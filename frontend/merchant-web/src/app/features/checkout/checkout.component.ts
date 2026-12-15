@@ -252,6 +252,17 @@ export class CheckoutComponent {
       },
       error: (err) => {
         this.submitting.set(false);
+        if (err?.status === 0 || err?.status === 504) {
+          // Rule P1: no answer / timeout -> never accepted by default, stays EN_ATTENTE.
+          this.paymentResult.set({
+            transactionId: '—',
+            status: 'EN_ATTENTE',
+            amountMinor: this.cart.totalMinor(),
+            currency: 'MAD',
+            respondedAt: new Date().toISOString()
+          });
+          return;
+        }
         this.errorMessage.set(
           err?.error?.detail ?? 'Impossible de joindre acquirer-service via la gateway (port 8080).'
         );
