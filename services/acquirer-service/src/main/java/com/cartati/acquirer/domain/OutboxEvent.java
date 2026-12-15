@@ -46,6 +46,10 @@ public class OutboxEvent {
         return event;
     }
 
+    public void markPublished(Instant publishedAt) {
+        this.publishedAt = publishedAt;
+    }
+
     public UUID getId() {
         return id;
     }

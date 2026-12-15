@@ -40,7 +40,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest(properties = {
         "eureka.client.enabled=false",
-        "management.tracing.enabled=false"
+        "management.tracing.enabled=false",
+        "acquirer.outbox.enabled=false"
 })
 @AutoConfigureMockMvc
 @Testcontainers

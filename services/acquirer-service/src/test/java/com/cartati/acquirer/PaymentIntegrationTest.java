@@ -36,7 +36,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest(properties = {
         "eureka.client.enabled=false",
         "management.tracing.enabled=false",
-        "switch.base-url=http://localhost:19999"
+        "switch.base-url=http://localhost:19999",
+        "acquirer.outbox.enabled=false"
 })
 @AutoConfigureMockMvc
 @Testcontainers
