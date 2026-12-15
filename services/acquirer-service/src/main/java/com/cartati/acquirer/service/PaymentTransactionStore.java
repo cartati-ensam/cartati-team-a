@@ -1,5 +1,6 @@
 package com.cartati.acquirer.service;
 
+import com.cartati.acquirer.config.RabbitMqConfig;
 import com.cartati.acquirer.domain.OutboxEvent;
 import com.cartati.acquirer.domain.Payment;
 import com.cartati.acquirer.domain.PaymentStatusHistory;
@@ -12,6 +13,7 @@ import com.cartati.common.card.PanMasking;
 import com.cartati.common.money.Money;
 import com.cartati.common.status.RefusalCode;
 import com.cartati.common.status.TransactionStatus;
+import com.cartati.common.time.DateTimes;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
@@ -28,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class PaymentTransactionStore {
 
-    private static final String STATUS_CHANGED_EVENT = "transaction.status.changed";
+    private static final String SCHEMA_VERSION = "1.0";
+    private static final String DEFAULT_TERMINAL_ID = "ECOMMERCE";
 
     private final PaymentRepository paymentRepository;
     private final PaymentStatusHistoryRepository historyRepository;
@@ -72,7 +75,7 @@ public class PaymentTransactionStore {
                 cardBin,
                 maskedPan,
                 now);
-        paymentRepository.save(payment);
+        payment = paymentRepository.saveAndFlush(payment);
 
         historyRepository.save(PaymentStatusHistory.record(
                 transactionId,
@@ -83,8 +86,8 @@ public class PaymentTransactionStore {
 
         outboxRepository.save(OutboxEvent.pending(
                 transactionId,
-                STATUS_CHANGED_EVENT,
-                serializeOutboxPayload(payment, amount.currencyCode(), now),
+                RabbitMqConfig.TRANSACTION_STATUS_CHANGED_ROUTING_KEY,
+                serializeOutboxPayload(payment, null, null, amount.currencyCode(), now),
                 now));
 
         return payment;
@@ -95,6 +98,7 @@ public class PaymentTransactionStore {
             UUID transactionId,
             TransactionStatus targetStatus,
             RefusalCode refusalCode,
+            String authorizationCode,
             String currency,
             Instant now) {
         Payment payment = paymentRepository.findById(transactionId)
@@ -106,7 +110,7 @@ public class PaymentTransactionStore {
         }
 
         payment.applySwitchDecision(targetStatus, refusalCode, now);
-        paymentRepository.save(payment);
+        payment = paymentRepository.saveAndFlush(payment);
 
         String reason = refusalCode != null ? refusalCode.name() : "Switch decision " + targetStatus.name();
         historyRepository.save(PaymentStatusHistory.record(
@@ -116,28 +120,46 @@ public class PaymentTransactionStore {
                 reason,
                 now));
 
-        outboxRepository.save(OutboxEvent.pending(
-                transactionId,
-                STATUS_CHANGED_EVENT,
-                serializeOutboxPayload(payment, currency, now),
-                now));
+        if (targetStatus != TransactionStatus.REMBOURSEE) {
+            outboxRepository.save(OutboxEvent.pending(
+                    transactionId,
+                    RabbitMqConfig.TRANSACTION_STATUS_CHANGED_ROUTING_KEY,
+                    serializeOutboxPayload(payment, previous, authorizationCode, currency, now),
+                    now));
+        }
 
         return payment;
     }
 
-    private String serializeOutboxPayload(Payment payment, String currency, Instant occurredAt) {
+    private String serializeOutboxPayload(
+            Payment payment,
+            TransactionStatus previousStatus,
+            String authorizationCode,
+            String currency,
+            Instant occurredAt) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventId", UUID.randomUUID().toString());
+        payload.put("eventType", RabbitMqConfig.TRANSACTION_STATUS_CHANGED_ROUTING_KEY);
+        payload.put("schemaVersion", SCHEMA_VERSION);
+        payload.put("occurredAt", DateTimes.format(occurredAt));
         payload.put("transactionId", payment.getTransactionId().toString());
+        payload.put("sequence", payment.getVersion());
         payload.put("merchantId", payment.getMerchantId().toString());
-        payload.put("amountMinor", payment.getAmountCents());
-        payload.put("currency", currency);
+        payload.put("terminalId", payment.getTerminalId() != null
+                ? payment.getTerminalId().toString()
+                : DEFAULT_TERMINAL_ID);
+        payload.put("previousStatus", previousStatus != null ? previousStatus.name() : null);
         payload.put("status", payment.getStatus().name());
-        if (payment.getRefusalCode() != null) {
+        if (payment.getStatus() == TransactionStatus.REFUSEE && payment.getRefusalCode() != null) {
             payload.put("refusalCode", payment.getRefusalCode().name());
         }
-        payload.put("panMasked", payment.getPanMasked());
-        payload.put("occurredAt", occurredAt.toString());
+        if (payment.getStatus() == TransactionStatus.AUTORISEE && authorizationCode != null) {
+            payload.put("authorizationCode", authorizationCode);
+        }
+        payload.put("amountMinor", payment.getAmountCents());
+        payload.put("capturedAmountMinor", payment.getCapturedAmountCents());
+        payload.put("currency", currency);
+        payload.put("maskedPan", payment.getPanMasked());
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {

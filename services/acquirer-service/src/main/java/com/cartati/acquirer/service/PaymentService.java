@@ -76,6 +76,7 @@ public class PaymentService {
                     payment.getTransactionId(),
                     switchRes.status(),
                     switchRes.refusalCode(),
+                    switchRes.authorizationCode(),
                     request.currency(),
                     Instant.now());
 
