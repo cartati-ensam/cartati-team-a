@@ -49,16 +49,34 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Configure Maven settings for GitHub Packages
+        run: |
+          cat << EOF > .m2-settings.xml
+          <settings>
+            <servers>
+              <server>
+                <id>github</id>
+                <username>${{ github.actor }}</username>
+                <password>${{ secrets.GITHUB_TOKEN }}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
       - name: Build and push versioned image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: services/acquirer-service/Dockerfile
           push: true
+          secrets: |
+            mvn_settings=.m2-settings.xml
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Clean up Maven settings
+        if: always()
+        run: rm -f .m2-settings.xml
       # Deployment to the shared environment is triggered from cartati-platform
       # (deploy job reads the image tags). Add the trigger once the environment exists.
