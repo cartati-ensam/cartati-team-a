@@ -1,9 +1,13 @@
 package com.cartati.acquirer.exception;
 
-import java.net.URI;
+import com.cartati.common.error.ErrorCode;
+import com.cartati.common.error.Problem;
+import com.cartati.common.logging.TransactionMdc;
 import java.util.stream.Collectors;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -13,33 +17,43 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
+    ResponseEntity<ProblemDetail> handleValidation(MethodArgumentNotValidException ex) {
         String detail = ex.getBindingResult().getFieldErrors().stream()
                 .map(GlobalExceptionHandler::formatFieldError)
                 .collect(Collectors.joining("; "));
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
-        pd.setTitle("Invalid request");
-        pd.setType(URI.create("https://cartati/errors/validation-error"));
-        pd.setProperty("code", "VALIDATION_ERROR");
-        return pd;
+        return toResponse(Problem.of(ErrorCode.VALIDATION_ERROR, detail)
+                .withTransactionId(TransactionMdc.current()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        pd.setTitle("Invalid request");
-        pd.setType(URI.create("https://cartati/errors/validation-error"));
-        pd.setProperty("code", "VALIDATION_ERROR");
-        return pd;
+    ResponseEntity<ProblemDetail> handleIllegalArgument(IllegalArgumentException ex) {
+        return toResponse(Problem.of(ErrorCode.VALIDATION_ERROR, ex.getMessage())
+                .withTransactionId(TransactionMdc.current()));
+    }
+
+    @ExceptionHandler(PaymentNotFoundException.class)
+    ResponseEntity<ProblemDetail> handleNotFound(PaymentNotFoundException ex) {
+        return toResponse(Problem.of(ErrorCode.NOT_FOUND, ex.getMessage())
+                .withTransactionId(TransactionMdc.current()));
     }
 
     @ExceptionHandler(Exception.class)
-    ProblemDetail handleUnexpected(Exception ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error");
-        pd.setTitle("Internal error");
-        pd.setType(URI.create("https://cartati/errors/internal-error"));
-        pd.setProperty("code", "INTERNAL_ERROR");
-        return pd;
+    ResponseEntity<ProblemDetail> handleUnexpected(Exception ex) {
+        return toResponse(Problem.of(ErrorCode.INTERNAL_ERROR, "Unexpected error")
+                .withTransactionId(TransactionMdc.current()));
+    }
+
+    private static ResponseEntity<ProblemDetail> toResponse(Problem p) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(p.status()), p.detail());
+        body.setType(p.type());
+        body.setTitle(p.title());
+        body.setProperty("code", p.code());
+        if (p.transactionId() != null) {
+            body.setProperty("transactionId", p.transactionId());
+        }
+        return ResponseEntity.status(p.status())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(body);
     }
 
     private static String formatFieldError(FieldError error) {
