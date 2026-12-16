@@ -1,0 +1,64 @@
+server:
+  port: ${SERVER_PORT:8082}
+  shutdown: graceful
+
+# acquirer-service: the merchant's bank (ADR-0004). Two modules in one app, one database (acquirer_db):
+#   payment  (P1 Hanane):  payment creation, transactionId, call to the switch, statuses, terminal, cancel
+#   merchant (P2 Mohamed): merchants, terminals, transaction list, refunds, daily statement
+spring:
+  application:
+    name: acquirer-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/acquirer_db
+    username: ${DB_USERNAME:acquirer}
+    password: ${DB_PASSWORD:change-me}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # schema is owned by Flyway, never by Hibernate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    # One folder per module: payment V1..V99, merchant V100 and up (no number collision)
+    locations: classpath:db/migration/payment,classpath:db/migration/merchant
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false   # ISO 8601
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_URL:http://localhost:9411/api/v2/spans}
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-},txn=%X{transactionId:-}]"
+
+switch:
+  base-url: ${SWITCH_URL:http://localhost:9001}
+  timeout-ms: ${SWITCH_TIMEOUT_MS:5000}

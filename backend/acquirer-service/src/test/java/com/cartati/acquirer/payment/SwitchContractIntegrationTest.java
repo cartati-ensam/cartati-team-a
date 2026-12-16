@@ -1,0 +1,297 @@
+package com.cartati.acquirer.payment;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.github.tomakehurst.wiremock.client.WireMock;
+
+import com.cartati.acquirer.payment.domain.Payment;
+import com.cartati.acquirer.payment.repository.PaymentRepository;
+import com.cartati.acquirer.payment.repository.PaymentStatusHistoryRepository;
+import com.cartati.common.status.RefusalCode;
+import com.cartati.common.status.TransactionStatus;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.tomakehurst.wiremock.WireMockServer;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+@SpringBootTest(properties = {
+        "eureka.client.enabled=false",
+        "management.tracing.enabled=false",
+        "acquirer.outbox.enabled=false"
+})
+@AutoConfigureMockMvc
+@Testcontainers
+class SwitchContractIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    static final WireMockServer switchStub = new WireMockServer(wireMockConfig().dynamicPort());
+
+    static {
+        switchStub.start();
+    }
+
+    @AfterAll
+    static void stopWireMock() {
+        switchStub.stop();
+    }
+
+    @DynamicPropertySource
+    static void registerProperties(DynamicPropertyRegistry registry) {
+        registry.add("switch.base-url", switchStub::baseUrl);
+        registry.add("switch.timeout-ms", () -> "500");
+    }
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    ObjectMapper objectMapper;
+
+    @Autowired
+    PaymentRepository paymentRepository;
+
+    @Autowired
+    PaymentStatusHistoryRepository historyRepository;
+
+    @BeforeEach
+    void resetStub() {
+        switchStub.resetAll();
+    }
+
+    @Test
+    void authorizesPaymentAndUpdatesStatusToAutorisee() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "AUTORISEE",
+                                  "authorizationCode": "AUTH99",
+                                  "maskedPan": "497010******1234",
+                                  "respondedAt": "2026-12-15T12:00:00Z"
+                                }
+                                """)));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 2500,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123",
+                  "channel": "ECOMMERCE"
+                }
+                """.formatted(UUID.randomUUID());
+
+        MvcResult result = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("AUTORISEE"))
+                .andExpect(jsonPath("$.authorizationCode").value("AUTH99"))
+                .andReturn();
+
+        UUID txId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("transactionId").asText());
+
+        Payment saved = paymentRepository.findById(txId).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(TransactionStatus.AUTORISEE);
+        assertThat(historyRepository.findByTransactionIdOrderByCreatedAtAsc(txId))
+                .extracting(h -> h.getToStatus())
+                .containsExactly(TransactionStatus.EN_ATTENTE, TransactionStatus.AUTORISEE);
+
+        switchStub.verify(postRequestedFor(urlEqualTo("/api/switch/authorizations"))
+                .withHeader("X-Transaction-Id", equalTo(txId.toString()))
+                .withRequestBody(matchingJsonPath("$.transactionId", equalTo(txId.toString())))
+                .withRequestBody(matchingJsonPath("$.amountMinor", equalTo("2500")))
+                .withRequestBody(matchingJsonPath("$.currency", equalTo("MAD")))
+                .withRequestBody(matchingJsonPath("$.requestedAt")));
+    }
+
+    @Test
+    void refusesPaymentWithRefusalCodeFromSwitch() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "REFUSEE",
+                                  "refusalCode": "SOLDE_INSUFFISANT",
+                                  "respondedAt": "2026-12-15T12:00:00Z"
+                                }
+                                """)));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 1001,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(UUID.randomUUID());
+
+        MvcResult result = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("REFUSEE"))
+                .andExpect(jsonPath("$.refusalCode").value("SOLDE_INSUFFISANT"))
+                .andReturn();
+
+        UUID txId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("transactionId").asText());
+
+        Payment saved = paymentRepository.findById(txId).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(TransactionStatus.REFUSEE);
+        assertThat(saved.getRefusalCode()).isEqualTo(RefusalCode.SOLDE_INSUFFISANT);
+    }
+
+    @Test
+    void handlesTwoStepOtpWithSameTransactionId() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .withRequestBody(matchingJsonPath("$.otp", com.github.tomakehurst.wiremock.client.WireMock.absent()))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "OTP_REQUIRED",
+                                  "respondedAt": "2026-12-15T12:00:00Z"
+                                }
+                                """)));
+
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .withRequestBody(matchingJsonPath("$.otp", equalTo("654321")))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "AUTORISEE",
+                                  "authorizationCode": "OTP001",
+                                  "respondedAt": "2026-12-15T12:00:01Z"
+                                }
+                                """)));
+
+        String idemKey = "idem-" + UUID.randomUUID();
+        String step1 = """
+                {
+                  "idempotencyKey": "%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 8888,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(idemKey);
+
+        MvcResult res1 = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(step1))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("OTP_REQUIRED"))
+                .andReturn();
+
+        JsonNode json1 = objectMapper.readTree(res1.getResponse().getContentAsString());
+        UUID txId = UUID.fromString(json1.get("transactionId").asText());
+
+        String step2 = """
+                {
+                  "idempotencyKey": "%s",
+                  "transactionId": "%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 8888,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123",
+                  "otp": "654321"
+                }
+                """.formatted(idemKey, txId);
+
+        mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(step2))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.transactionId").value(txId.toString()))
+                .andExpect(jsonPath("$.status").value("AUTORISEE"))
+                .andExpect(jsonPath("$.authorizationCode").value("OTP001"));
+    }
+
+    @Test
+    void keepsPaymentEnAttenteWhenSwitchTimesOut() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withFixedDelay(1200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"status\":\"AUTORISEE\"}")));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 9999,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(UUID.randomUUID());
+
+        MvcResult result = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("EN_ATTENTE"))
+                .andReturn();
+
+        UUID txId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("transactionId").asText());
+        assertThat(paymentRepository.findById(txId).orElseThrow().getStatus())
+                .isEqualTo(TransactionStatus.EN_ATTENTE);
+    }
+}
