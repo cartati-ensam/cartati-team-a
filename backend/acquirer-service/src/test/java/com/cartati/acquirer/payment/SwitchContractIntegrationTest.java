@@ -262,6 +262,121 @@ class SwitchContractIntegrationTest {
     }
 
     @Test
+    void handlesOtpRetryAndFinalRefusalWithOtpInvalide() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .withRequestBody(matchingJsonPath("$.otp", com.github.tomakehurst.wiremock.client.WireMock.absent()))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "OTP_REQUIRED",
+                                  "respondedAt": "2026-12-17T20:00:00Z"
+                                }
+                                """)));
+
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .withRequestBody(matchingJsonPath("$.otp", equalTo("000000")))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "OTP_REQUIRED",
+                                  "respondedAt": "2026-12-17T20:00:01Z"
+                                }
+                                """)));
+
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .withRequestBody(matchingJsonPath("$.otp", equalTo("111111")))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "REFUSEE",
+                                  "refusalCode": "OTP_INVALIDE",
+                                  "respondedAt": "2026-12-17T20:00:02Z"
+                                }
+                                """)));
+
+        String idemKey = "idem-" + UUID.randomUUID();
+        UUID txId = UUID.randomUUID();
+        String step1 = """
+                {
+                  "idempotencyKey": "%s",
+                  "transactionId": "%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 8888,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(idemKey, txId);
+
+        mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(step1))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.transactionId").value(txId.toString()))
+                .andExpect(jsonPath("$.status").value("OTP_REQUIRED"));
+
+        String step2WrongOtp = """
+                {
+                  "idempotencyKey": "%s",
+                  "transactionId": "%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 8888,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123",
+                  "otp": "000000"
+                }
+                """.formatted(idemKey, txId);
+
+        mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(step2WrongOtp))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.transactionId").value(txId.toString()))
+                .andExpect(jsonPath("$.status").value("OTP_REQUIRED"));
+
+        String step3FinalRefusal = """
+                {
+                  "idempotencyKey": "%s",
+                  "transactionId": "%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 8888,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123",
+                  "otp": "111111"
+                }
+                """.formatted(idemKey, txId);
+
+        mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(step3FinalRefusal))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.transactionId").value(txId.toString()))
+                .andExpect(jsonPath("$.status").value("REFUSEE"))
+                .andExpect(jsonPath("$.refusalCode").value("OTP_INVALIDE"));
+
+        Payment saved = paymentRepository.findById(txId).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(TransactionStatus.REFUSEE);
+        assertThat(saved.getRefusalCode()).isEqualTo(RefusalCode.OTP_INVALIDE);
+    }
+
+    @Test
     void keepsPaymentEnAttenteWhenSwitchTimesOut() throws Exception {
         switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
                 .willReturn(aResponse()

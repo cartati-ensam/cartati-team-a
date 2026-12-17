@@ -55,6 +55,11 @@ public class PaymentTransactionStore {
     }
 
     @Transactional(readOnly = true)
+    public Optional<Payment> findById(UUID transactionId) {
+        return paymentRepository.findById(transactionId);
+    }
+
+    @Transactional(readOnly = true)
     public Payment getById(UUID transactionId) {
         return paymentRepository.findById(transactionId)
                 .orElseThrow(() -> new PaymentNotFoundException(transactionId));
@@ -62,7 +67,9 @@ public class PaymentTransactionStore {
 
     @Transactional
     public Payment createPending(CreatePaymentRequest request, Money amount, Instant now) {
-        UUID transactionId = UUID.randomUUID();
+        UUID transactionId = request.transactionId() != null
+                ? request.transactionId()
+                : UUID.randomUUID();
         String maskedPan = PanMasking.mask(request.pan());
         String cardBin = maskedPan.substring(0, 6);
 
