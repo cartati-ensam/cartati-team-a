@@ -1,0 +1,52 @@
+<div class="scene-mer page">
+  <app-shop-header [hasSearch]="true">
+    <div class="field search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5370" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input placeholder="Rechercher un produit" aria-label="Rechercher un produit" [value]="query()" (input)="query.set($any($event.target).value)">
+    </div>
+  </app-shop-header>
+
+  <main class="container col" style="gap:20px">
+    <div class="head">
+      <div class="col" style="gap:4px">
+        <h1>Catalogue</h1>
+        <span class="muted" style="font-size:14px">Boutique de démonstration · paiement simulé CARTATI, aucune valeur réelle</span>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        @for (c of categories; track c) {
+          <button class="fc" [class.on]="category() === c" (click)="category.set(c)">{{ c }}</button>
+        }
+      </div>
+    </div>
+
+    @if (loading()) {
+      <div class="grid">
+        @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
+          <div class="glass glass-mer card"><div class="skel pimg"></div><div class="skel" style="height:18px;width:70%"></div><div class="skel" style="height:44px"></div></div>
+        }
+      </div>
+    } @else if (products().length === 0) {
+      <div class="glass glass-mer empty">
+        <b style="font-size:18px;color:#121A33">Aucun produit ne correspond à « {{ query() }} »</b>
+        <button class="btn btn-mer" (click)="query.set(''); category.set('Tout')">Effacer la recherche</button>
+      </div>
+    } @else {
+      <div class="grid">
+        @for (p of products(); track p.id) {
+          <article class="glass glass-mer card">
+            <a [routerLink]="['/boutique/produit', p.id]" class="pimg" [attr.aria-label]="'Voir ' + p.name">
+              <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#2446B8" stroke-width="1.2" aria-hidden="true"><path [attr.d]="p.icon"/></svg>
+            </a>
+            <div class="meta">
+              <div class="col" style="gap:2px;min-width:0"><b style="font-size:16px">{{ p.name }}</b><span class="muted" style="font-size:13px">{{ p.category }}</span></div>
+              <span class="num price">{{ p.priceMinor | mad }}</span>
+            </div>
+            <button class="btn" [class.btn-mer]="!added()[p.id]" [class.btn-white]="added()[p.id]" style="border-radius:14px" (click)="add(p)">
+              {{ added()[p.id] ? 'Ajouté ✓' : 'Ajouter au panier' }}
+            </button>
+          </article>
+        }
+      </div>
+    }
+  </main>
+</div>

@@ -1,0 +1,40 @@
+<main class="bo-main">
+  <header class="glass glass-mer topbar" style="padding:10px 24px"><b style="font-size:18px">Mon commerce</b></header>
+  @if (ctx.merchant(); as m) {
+    <section class="glass-dark-mer hero">
+      <span class="mono">{{ ctx.initials() }}</span>
+      <div class="col" style="gap:4px"><span style="font-size:28px;font-weight:500">{{ m.name }}</span>
+        <span class="num" style="font-size:13px;opacity:.75">ID commerçant {{ m.code ?? m.id }} · acquéreur CARTATI</span></div>
+      <span class="badge right" [class.b-card-act]="m.status === 'ACTIVE'" [class.b-card-blo]="m.status !== 'ACTIVE'">{{ m.status === 'ACTIVE' ? 'Actif' : 'Suspendu' }}</span>
+    </section>
+    <div class="two">
+      <section class="glass glass-mer panel" style="gap:0">
+        <b class="panel-title" style="margin-bottom:10px">Informations</b>
+        <div class="kv"><span>Raison sociale</span><b>{{ m.legalName ?? m.name }}</b></div>
+        <div class="kv"><span>Identifiant légal (ICE)</span><b class="num">{{ m.legalId }}</b></div>
+        <div class="kv"><span>Catégorie (MCC)</span><b class="num">{{ m.mcc ?? '—' }}</b></div>
+        <div class="kv"><span>Adresse</span><b>{{ m.address ?? '—' }}</b></div>
+        <div class="kv"><span>Contact</span><b>{{ m.contact ?? '—' }}</b></div>
+        <div class="kv"><span>Pays</span><b>Maroc · MAD</b></div>
+      </section>
+      <section class="glass glass-mer" style="padding:18px 10px 10px;display:flex;flex-direction:column;gap:6px">
+        <div class="row" style="justify-content:space-between;align-items:baseline;padding:0 14px"><b class="panel-title">Terminaux</b>
+          <span class="muted" style="font-size:13px">{{ activeCount() }} actif(s) · {{ terminals().length - activeCount() }} inactif(s)</span></div>
+        @if (termError(); as e) { <div class="err-box" style="margin:8px">{{ e }}</div> }
+        <div style="overflow-x:auto"><table class="dt">
+          <thead><tr><th>ID</th><th>Libellé</th><th>Type</th><th>Statut</th></tr></thead>
+          <tbody>
+            @for (t of terminals(); track t.id) {
+              <tr><td class="num">{{ t.code ?? t.id.slice(0, 8) }}</td><td>{{ t.label }}</td><td>{{ t.type === 'QR' ? 'E-commerce / QR' : 'Terminal carte' }}</td>
+                <td><span class="badge" [class.b-card-act]="t.status === 'ACTIVE'" [class.b-card-exp]="t.status !== 'ACTIVE'">{{ t.status === 'ACTIVE' ? 'Actif' : 'Inactif' }}</span></td></tr>
+            } @empty {
+              <tr><td colspan="4" class="muted">Aucun terminal.</td></tr>
+            }
+          </tbody></table></div>
+      </section>
+    </div>
+  } @else {
+    <div class="glass skel" style="height:124px"></div>
+    <div class="two"><div class="glass glass-mer skel" style="height:300px"></div><div class="glass glass-mer skel" style="height:300px"></div></div>
+  }
+</main>

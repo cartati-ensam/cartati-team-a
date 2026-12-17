@@ -1,0 +1,11 @@
+:host { display: flex; flex-direction: column; gap: 14px; flex: 1; }
+h1 { margin: 0; font-size: 24px; font-weight: 600; }
+.path { display: flex; align-items: center; margin: 42px 10px 10px; }
+.stop { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 90px; font-size: 13px; }
+.node { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .8); color: #4A5370; transition: all 240ms var(--e-out); }
+.node.on { background: linear-gradient(180deg, #2F5BEA, #1E2F6B); color: #fff; box-shadow: 0 0 0 6px rgba(47, 91, 234, .18); }
+.seg-line { flex: 1; height: 2px; background: rgba(18, 26, 51, .15); position: relative; margin-top: -26px; }
+.mover { position: absolute; top: -5px; width: 12px; height: 12px; border-radius: 50%; background: #2F5BEA; box-shadow: 0 0 14px 4px rgba(47, 91, 234, .7); animation: travel 1.2s var(--e-inout) infinite; }
+.bar { height: 6px; border-radius: 3px; background: rgba(18, 26, 51, .08); overflow: hidden; margin-top: 18px; }
+.bar div { height: 100%; background: linear-gradient(90deg, #1E2F6B, #2F5BEA); border-radius: 3px; transition: width 1.2s linear; }
+.foot { margin: auto 0 0; font-size: 13px; }

@@ -1,0 +1,60 @@
+<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px">
+  <div class="col" style="gap:2px"><h1>Paiement</h1><span class="muted" style="font-size:13px">Saisissez la carte du client ou scannez son QR.</span></div>
+  <div class="seg-wrap" role="tablist" aria-label="Moyen de paiement">
+    <button class="seg" role="tab" [class.on]="tab() === 'card'" [attr.aria-selected]="tab() === 'card'" (click)="switchTab('card')">Carte</button>
+    <button class="seg" role="tab" [class.on]="tab() === 'qr'" [attr.aria-selected]="tab() === 'qr'" (click)="switchTab('qr')">QR portefeuille</button>
+  </div>
+</div>
+
+@if (flow.error(); as err) {
+  <div class="err-box" role="alert">{{ err }}</div>
+}
+
+@if (tab() === 'card') {
+  <label class="col" style="gap:6px"><span class="lbl" style="color:#4A5370">Nom du titulaire</span>
+    <span class="field">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#4A5370" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      <input [value]="card.name()" (input)="onName($event)" placeholder="Salma Alaoui" autocomplete="cc-name">
+    </span>
+  </label>
+  <label class="col" style="gap:6px"><span class="lbl" style="color:#4A5370">Numéro de carte</span>
+    <span class="field" [class.err]="panErr()" [class.focus]="card.focus() === 'pan' && !panErr()">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#4A5370" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+      <input class="num" inputmode="numeric" [value]="panSpaced()" (input)="onPan($event)" (focus)="card.focus.set('pan')" (blur)="card.focus.set('')" placeholder="0000 0000 0000 0000" autocomplete="cc-number">
+      <span class="brand">CTI</span>
+    </span>
+    @if (panErr()) { <span class="hint-err">Numéro de carte invalide (contrôle de Luhn)</span> }
+  </label>
+  <div class="two">
+    <label class="col" style="gap:6px"><span class="lbl" style="color:#4A5370">Expiration</span>
+      <span class="field" [class.err]="expErr()"><input class="num" inputmode="numeric" [value]="card.expiry()" (input)="onExp($event)" placeholder="MM/AA" autocomplete="cc-exp"></span>
+      @if (expErr()) { <span class="hint-err">Carte expirée</span> }
+    </label>
+    <label class="col" style="gap:6px"><span class="lbl" style="color:#4A5370">CVV</span>
+      <span class="field" [class.focus]="card.focus() === 'cvv'">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5370" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <input class="num" type="password" inputmode="numeric" [value]="cvv()" (input)="onCvv($event)" (focus)="card.focus.set('cvv')" (blur)="card.focus.set('')" placeholder="•••" autocomplete="cc-csc">
+      </span>
+    </label>
+  </div>
+  @if (useMocks) {
+    <button class="link" style="align-self:flex-start;min-height:32px" (click)="fillTest()">Remplir avec la carte de test</button>
+  }
+} @else {
+  <div class="viewer" aria-hidden="true">
+    <div class="frame"></div>
+    <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+    <div class="scan"></div>
+    <span class="hint">Présentez le QR affiché dans l'application bancaire</span>
+  </div>
+  <label class="col" style="gap:6px"><span class="lbl" style="color:#4A5370">Ou coller le code (démo)</span>
+    <span class="field"><input class="num" [value]="qr()" (input)="qr.set($any($event.target).value)" aria-label="Code QR" placeholder="CTI1.tok_….cry_…"></span>
+  </label>
+}
+
+<div class="amount"><span class="muted" style="font-size:13px">Montant à payer</span><span class="num">{{ flow.amountMinor() | mad }}</span></div>
+<button class="btn btn-mer" style="height:52px;font-size:15px" [disabled]="!canPay()" (click)="pay()">
+  @if (flow.sending()) { <span class="spin"></span> }
+  {{ flow.sending() ? 'Envoi…' : 'Payer ' + (flow.amountMinor() | mad) }}
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+</button>

@@ -1,0 +1,13 @@
+.brand { font-size: 20px; letter-spacing: .02em; color: #121A33; text-decoration: none; }
+.nav { display: flex; gap: 22px; font-size: 14px; font-weight: 500; }
+.nav a { color: #4A5370; text-decoration: none; }
+.nav a.on { color: #16235A; font-weight: 600; }
+.cart { text-decoration: none; }
+.count { min-width: 24px; height: 24px; border-radius: 12px; background: #fff; color: #16235A; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+.count.bump { animation: pop 520ms var(--e-spring); }
+.back { font-size: 14px; }
+.steps { margin-left: auto; display: flex; gap: 20px; font-size: 13px; font-weight: 600; color: #5F6884; }
+.steps span { display: flex; gap: 8px; align-items: center; padding-bottom: 4px; }
+.steps i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; background: #5F6884; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+.steps .done { color: #15803D; } .steps .done i { background: #15803D; }
+.steps .cur { color: #16235A; border-bottom: 2px solid #2446B8; } .steps .cur i { background: #2446B8; }

@@ -1,0 +1,13 @@
+.wrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.lines { flex: 999 1 560px; min-width: 0; padding: 24px 28px; }
+h1 { margin: 0; font-size: 30px; }
+.line { display: grid; grid-template-columns: 84px 1fr auto auto 44px; gap: 18px; align-items: center; padding: 14px 0; border-top: 1px solid rgba(18, 26, 51, .07); transition: opacity 240ms, transform 240ms; }
+.line.leaving { opacity: 0; transform: translateX(-12px); }
+.thumb { width: 84px; height: 68px; border-radius: 14px; background: linear-gradient(160deg, #EEF2FD, #D6E0FA); display: flex; align-items: center; justify-content: center; }
+.sum { font-size: 16px; min-width: 130px; text-align: right; }
+.rm { width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent; cursor: pointer; color: #B91C1C; display: flex; align-items: center; justify-content: center; }
+.summary { flex: 1 1 340px; padding: 24px 26px; gap: 12px; }
+.kv2 { display: flex; justify-content: space-between; font-size: 14px; }
+.total { align-items: baseline; padding-top: 12px; border-top: 1px solid rgba(18, 26, 51, .1); }
+.total .num { font-size: 26px; font-weight: 600; color: #2446B8; }
+@media (max-width: 720px) { .line { grid-template-columns: 56px 1fr auto; } .sum, .thumb svg { display: none; } .thumb { width: 56px; } }

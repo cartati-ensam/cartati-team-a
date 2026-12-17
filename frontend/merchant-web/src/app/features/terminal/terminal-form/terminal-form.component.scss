@@ -1,0 +1,16 @@
+:host { display: flex; flex-direction: column; gap: 14px; flex: 1; }
+h1 { margin: 0; font-size: 24px; font-weight: 600; }
+.brand { font-size: 11px; font-weight: 700; letter-spacing: .14em; color: #1E2F6B; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.amount { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-radius: 16px; background: rgba(255, 255, 255, .6); }
+.amount .num { font-size: 24px; font-weight: 600; color: #2446B8; }
+.viewer { position: relative; height: 250px; border-radius: 20px; background: #0E1640; overflow: hidden; }
+.frame { position: absolute; inset: 40px 22%; border: 2px solid rgba(255, 255, 255, .18); border-radius: 16px; }
+.c { position: absolute; width: 30px; height: 30px; border-color: #fff; border-style: solid; border-width: 0; }
+.tl { left: 22%; top: 40px; border-left-width: 3px; border-top-width: 3px; border-radius: 10px 0 0 0; }
+.tr { right: 22%; top: 40px; border-right-width: 3px; border-top-width: 3px; border-radius: 0 10px 0 0; }
+.bl { left: 22%; bottom: 40px; border-left-width: 3px; border-bottom-width: 3px; border-radius: 0 0 0 10px; }
+.br { right: 22%; bottom: 40px; border-right-width: 3px; border-bottom-width: 3px; border-radius: 0 0 10px 0; }
+.scan { position: absolute; left: calc(22% + 6px); right: calc(22% + 6px); top: 46px; height: 2px; background: #2F5BEA; box-shadow: 0 0 16px 4px rgba(47, 91, 234, .85); animation: sweep 1.8s var(--e-inout) infinite alternate; }
+.hint { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, .8); font-size: 13px; }
+@keyframes sweep { from { top: 46px; } to { top: 200px; } }

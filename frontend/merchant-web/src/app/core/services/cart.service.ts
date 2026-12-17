@@ -1,36 +1,36 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { CartItem, Product } from '../models/payment.model';
 
+/** Demo catalogue (frontend only: the shop is a demo, no product backend is needed). Prices in integer cents. */
 export const DEMO_PRODUCTS: Product[] = [
-  {
-    id: 'prod-casque',
-    name: 'Casque Audio Sans Fil',
-    description: 'Réduction de bruit active, autonomie 30h, Bluetooth 5.3.',
-    category: 'Audio',
-    priceMinor: 49900
-  },
-  {
-    id: 'prod-clavier',
-    name: 'Clavier Mécanique Compact',
+  { id: 'prod-casque', name: 'Casque sans fil Atlas', category: 'Audio', priceMinor: 129900,
+    description: "Réduction de bruit active, 30 heures d'autonomie, charge rapide USB-C.",
+    icon: 'M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H5a1 1 0 0 1-1-1zM20 15h-3v5h2a1 1 0 0 0 1-1z' },
+  { id: 'prod-laptop', name: 'Ordinateur portable 14"', category: 'Informatique', priceMinor: 499900,
+    description: 'Écran 14 pouces, 16 Go de mémoire, SSD 512 Go, 12 heures d\'autonomie.',
+    icon: 'M4 5h16v11H4zM2 19h20' },
+  { id: 'prod-phone', name: 'Smartphone Medina X', category: 'Téléphonie', priceMinor: 345000,
+    description: 'Écran OLED 6,4 pouces, triple capteur photo, 5G.',
+    icon: 'M7 2h10v20H7zM11 18h2' },
+  { id: 'prod-montre', name: 'Montre connectée', category: 'Accessoires', priceMinor: 89900,
+    description: 'Suivi d\'activité, notifications, 7 jours d\'autonomie.',
+    icon: 'M8 6h8v12H8zM9 2h6v4M9 18v4h6v-4M12 10v3l1.5 1' },
+  { id: 'prod-clavier', name: 'Clavier mécanique', category: 'Informatique', priceMinor: 64900,
     description: 'Switches tactiles silencieux, rétroéclairage blanc, USB-C.',
-    category: 'Périphériques',
-    priceMinor: 34900
-  },
-  {
-    id: 'prod-souris',
-    name: 'Souris Ergonomique Pro',
+    icon: 'M2 7h20v10H2zM6 11h.01M10 11h.01M14 11h.01M18 11h.01M7 14h10' },
+  { id: 'prod-enceinte', name: 'Enceinte portable', category: 'Audio', priceMinor: 48900,
+    description: 'Son 360°, étanche IP67, 15 heures d\'autonomie.',
+    icon: 'M7 3h10v18H7zM12 14a2.5 2.5 0 1 0 0 .01M12 7h.01' },
+  { id: 'prod-souris', name: 'Souris sans fil', category: 'Accessoires', priceMinor: 18900,
     description: 'Capteur haute précision, double connexion sans fil.',
-    category: 'Périphériques',
-    priceMinor: 19900
-  },
-  {
-    id: 'prod-cable',
-    name: 'Câble USB-C Tressé 2m',
-    description: 'Charge rapide 100W et transfert de données.',
-    category: 'Accessoires',
-    priceMinor: 7900
-  }
+    icon: 'M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0zM12 4v5' },
+  { id: 'prod-cable', name: 'Câble USB-C 2 m', category: 'Accessoires', priceMinor: 1250,
+    description: 'Charge rapide 100 W et transfert de données.',
+    icon: 'M8 3v5M16 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3' }
 ];
+
+/** Max quantity per cart line (A-02 / A-03 steppers). */
+export const MAX_QTY = 10;
 
 @Injectable({ providedIn: 'root' })
 export class CartService {
@@ -44,15 +44,15 @@ export class CartService {
     this.itemsSignal().reduce((sum, item) => sum + item.product.priceMinor * item.quantity, 0)
   );
 
-  addProduct(product: Product): void {
+  addProduct(product: Product, quantity = 1): void {
     this.itemsSignal.update((items) => {
       const existing = items.find((i) => i.product.id === product.id);
       if (existing) {
         return items.map((i) =>
-          i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i
+          i.product.id === product.id ? { ...i, quantity: Math.min(MAX_QTY, i.quantity + quantity) } : i
         );
       }
-      return [...items, { product, quantity: 1 }];
+      return [...items, { product, quantity: Math.min(MAX_QTY, quantity) }];
     });
   }
 

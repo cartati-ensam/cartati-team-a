@@ -1,0 +1,4 @@
+:host { display: flex; flex-direction: column; gap: 14px; flex: 1; }
+h1 { margin: 0; font-size: 24px; font-weight: 600; }
+.otp-cell { width: 56px; height: 64px; text-align: center; outline: none; color: #121A33; }
+.otp-cell:focus { border-color: #2F5BEA; box-shadow: 0 0 0 4px rgba(47, 91, 234, .14); }

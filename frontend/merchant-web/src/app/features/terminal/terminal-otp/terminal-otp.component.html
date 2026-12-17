@@ -1,0 +1,21 @@
+<span class="badge b-otp" style="align-self:flex-start">Code requis</span>
+<h1>Code de confirmation</h1>
+<span class="muted" style="font-size:14px">Saisissez le code affiché dans votre application bancaire.</span>
+<div class="otp-row" style="margin:18px 0 4px" role="group" aria-label="Code à 6 chiffres">
+  @for (i of cells; track i) {
+    <input #cell class="otp-cell num" [class.on]="digits()[i] === undefined && i === digits().length" inputmode="numeric" maxlength="1"
+           [value]="cellValue(i)" [attr.aria-label]="'Chiffre ' + (i + 1)"
+           (input)="onInput(i, $event)" (keydown.backspace)="onBack(i, $event)" (paste)="onPaste($event)">
+  }
+</div>
+@if (flow.error(); as err) { <span class="hint-err" role="alert">{{ err }}</span> }
+<div class="row muted" style="justify-content:space-between;font-size:13px">
+  <span>Expire dans <b class="num" [style.color]="left() < 30 ? '#B45309' : '#121A33'">{{ countdown() }}</b></span>
+  <span>{{ flow.otpAttemptsLeft() }} tentative(s) restante(s)</span>
+</div>
+<div class="row" style="margin-top:auto;gap:10px">
+  <button class="btn btn-white" style="border-radius:14px;flex:1" (click)="flow.cancel()">Annuler le paiement</button>
+  <button class="btn btn-mer" style="flex:1.4" [disabled]="digits().length !== 6 || flow.sending() || left() === 0" (click)="validate()">
+    @if (flow.sending()) { <span class="spin"></span> } Valider
+  </button>
+</div>

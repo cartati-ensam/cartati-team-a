@@ -1,0 +1,14 @@
+<h1>Traitement en cours</h1>
+<span class="muted" style="font-size:14px" aria-live="polite">{{ text() }}</span>
+<div class="path">
+  <div class="stop"><span class="node on">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M3 9h18"/></svg></span><b>Commerçant</b></div>
+  <div class="seg-line">@if (phase() === 0) { <span class="mover"></span> }</div>
+  <div class="stop"><span class="node" [class.on]="phase() >= 1">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg></span><b>Réseau</b></div>
+  <div class="seg-line">@if (phase() === 1) { <span class="mover"></span> }</div>
+  <div class="stop"><span class="node" [class.on]="phase() >= 2">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 21h18"/></svg></span><b>Banque</b></div>
+</div>
+<div class="bar" role="progressbar" [attr.aria-valuenow]="pct()" aria-valuemin="0" aria-valuemax="100"><div [style.width.%]="pct()"></div></div>
+<p class="muted foot">Le paiement n'est jamais affiché comme accepté tant que la banque n'a pas répondu. Délai maximum : 5 s.</p>

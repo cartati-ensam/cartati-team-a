@@ -1,0 +1,73 @@
+<main class="bo-main">
+  <header class="glass glass-mer topbar">
+    <b style="font-size:18px">Transactions</b>
+    <span class="field search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5370" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input placeholder="Rechercher une référence (TX-…)" aria-label="Rechercher une référence" [value]="q()" (input)="onQ($any($event.target).value)">
+    </span>
+    <button class="btn btn-white" style="border-radius:14px" (click)="exportCsv()" [disabled]="!page()?.content?.length">Exporter CSV</button>
+  </header>
+
+  <section class="glass glass-mer filters">
+    <label class="col" style="gap:4px"><span class="lbl" style="color:#4A5370">Du</span>
+      <span class="field f"><input class="num" type="date" [value]="from()" (change)="from.set($any($event.target).value); reload()" aria-label="Date de début"></span></label>
+    <label class="col" style="gap:4px"><span class="lbl" style="color:#4A5370">Au</span>
+      <span class="field f"><input class="num" type="date" [value]="to()" (change)="to.set($any($event.target).value); reload()" aria-label="Date de fin"></span></label>
+    <div class="col" style="gap:4px"><span class="lbl" style="color:#4A5370">Montant (MAD)</span>
+      <span class="row" style="gap:6px">
+        <span class="field f" style="width:110px"><input class="num" inputmode="decimal" placeholder="min" aria-label="Montant minimum" [value]="min()" (change)="min.set($any($event.target).value); reload()"></span>–
+        <span class="field f" style="width:110px"><input class="num" inputmode="decimal" placeholder="max" aria-label="Montant maximum" [value]="max()" (change)="max.set($any($event.target).value); reload()"></span>
+      </span></div>
+    <div class="col" style="gap:4px"><span class="lbl" style="color:#4A5370">Statut</span>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <button class="fc" [class.on]="!status()" (click)="pick(null)">Tous</button>
+        @for (s of statuses; track s) { <button class="fc" [class.on]="status() === s" (click)="pick(s)">{{ label(s) }}</button> }
+      </div></div>
+    @if (hasFilters()) { <button class="link" style="align-self:flex-end;margin-bottom:10px" (click)="clear()">Effacer les filtres</button> }
+  </section>
+
+  <section class="glass glass-mer" style="padding:8px 10px 12px;display:flex;flex-direction:column;gap:6px">
+    @if (error(); as e) {
+      <div class="err-box" role="alert" style="margin:10px">{{ e }} <button class="link right" (click)="reload()">Réessayer</button></div>
+    } @else { @if (page(); as p) {
+      <div style="overflow-x:auto" [style.opacity]="loading() ? .55 : 1">
+        <table class="dt">
+          <thead><tr><th>Date</th><th>Référence</th><th>Carte</th><th>Terminal</th><th>Statut</th><th style="text-align:right">Montant</th><th></th></tr></thead>
+          <tbody>
+            @for (t of p.content; track t.transactionId) {
+              <tr class="click" (click)="open(t.transactionId)">
+                <td class="num" style="font-size:13px">{{ t.createdAt | frDate:'short' }}</td>
+                <td class="num" style="font-size:13px"><a [routerLink]="['/marchand/transactions', t.transactionId]" style="color:#16235A">{{ t.reference }}</a></td>
+                <td class="num" style="font-size:13px">{{ t.maskedPan }}</td>
+                <td class="muted" style="font-size:13px">{{ t.terminalLabel }}</td>
+                <td><app-status-badge [status]="t.status" /></td>
+                <td class="num" style="text-align:right;font-weight:600">{{ t.amountMinor | mad }}</td>
+                <td style="text-align:right"><a [routerLink]="['/marchand/transactions', t.transactionId]" [attr.aria-label]="'Ouvrir ' + t.reference" class="chev">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (!p.content.length) {
+        <div class="empty"><b style="color:#121A33">Aucune transaction ne correspond à ces filtres.</b>
+          @if (hasFilters()) { <button class="btn btn-white" (click)="clear()">Effacer les filtres</button> }</div>
+      }
+      <div class="row" style="justify-content:space-between;padding:8px 10px 0;flex-wrap:wrap;gap:10px">
+        <span class="muted" style="font-size:13px">{{ p.content.length }} résultat(s) affiché(s) · {{ p.totalElements }} transaction(s) au total</span>
+        @if (p.totalPages > 1) {
+          <div class="row" style="gap:6px">
+            <button class="pg" aria-label="Page précédente" [disabled]="p.number === 0" (click)="go(p.number - 1)">‹</button>
+            @for (n of pages(); track $index) {
+              @if (n < 0) { <span class="muted" style="padding:8px 4px">…</span> }
+              @else { <button class="pg" [class.on]="n === p.number" [attr.aria-current]="n === p.number ? 'page' : null" (click)="go(n)">{{ n + 1 }}</button> }
+            }
+            <button class="pg" aria-label="Page suivante" [disabled]="p.number >= p.totalPages - 1" (click)="go(p.number + 1)">›</button>
+          </div>
+        }
+      </div>
+    } @else {
+      @for (i of [1, 2, 3, 4, 5, 6]; track i) { <div class="skel" style="height:44px;margin:6px 8px"></div> }
+    } }
+  </section>
+</main>
