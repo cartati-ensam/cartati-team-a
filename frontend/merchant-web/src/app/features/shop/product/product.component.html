@@ -1,0 +1,39 @@
+<div class="scene-mer page">
+  <app-shop-header />
+  @if (product(); as p) {
+    <main class="container col" style="gap:16px">
+      <div class="crumbs"><a routerLink="/boutique">Catalogue</a><span>/</span><span>{{ p.category }}</span><span>/</span><span style="color:#121A33">{{ p.name }}</span></div>
+      <div class="layout">
+        <div class="glass glass-mer col" style="padding:18px;gap:12px">
+          <div class="hero"><svg width="200" height="200" viewBox="0 0 24 24" fill="none" stroke="#2446B8" stroke-width=".9" aria-hidden="true"><path [attr.d]="p.icon"/></svg></div>
+          <div class="thumbs"><div class="on"></div><div></div><div></div><div></div></div>
+        </div>
+        <section class="glass glass-mer col info">
+          <span class="badge" style="align-self:flex-start;background:#DCFCE7;color:#166534">En stock</span>
+          <h1>{{ p.name }}</h1>
+          <span class="num" style="font-size:32px;font-weight:600;color:#2446B8">{{ p.priceMinor | mad }}</span>
+          <p class="muted" style="margin:0;font-size:15px;line-height:1.6">{{ p.description }} Produit de démonstration : le paiement passe par le terminal CARTATI simulé, aucune somme réelle n'est débitée.</p>
+          <div class="col" style="gap:8px">
+            <span class="lbl" style="color:#4A5370">Quantité</span>
+            <div class="row" style="gap:10px">
+              <button class="step" aria-label="Diminuer" [disabled]="qty() <= 1" (click)="qty.set(qty() - 1)">−</button>
+              <span class="num" style="min-width:40px;text-align:center;font-size:20px;font-weight:600" aria-live="polite">{{ qty() }}</span>
+              <button class="step" aria-label="Augmenter" [disabled]="qty() >= max" (click)="qty.set(qty() + 1)">+</button>
+              <span class="muted" style="font-size:13px;margin-left:8px">Total <b class="num" style="color:#121A33">{{ p.priceMinor * qty() | mad }}</b></span>
+            </div>
+          </div>
+          <div class="row" style="gap:12px;flex-wrap:wrap">
+            <button class="btn btn-mer" style="flex:1;height:52px" (click)="add()">{{ added() ? 'Ajouté au panier ✓' : 'Ajouter au panier' }}</button>
+            <button class="btn btn-white" style="flex:1;height:52px;border-radius:14px" (click)="buyNow()">Acheter maintenant</button>
+          </div>
+          <div class="row muted" style="gap:18px;font-size:13px;flex-wrap:wrap"><span>✓ Livraison 48 h</span><span>✓ Retour 14 jours</span><span>✓ Paiement carte ou QR</span></div>
+        </section>
+      </div>
+    </main>
+  } @else {
+    <main class="container glass glass-mer empty">
+      <b style="font-size:18px;color:#121A33">Ce produit n'existe pas</b>
+      <a class="btn btn-mer" routerLink="/boutique" style="text-decoration:none">Retour à la boutique</a>
+    </main>
+  }
+</div>

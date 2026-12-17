@@ -1,0 +1,7 @@
+:host { display: flex; flex-direction: column; gap: 14px; flex: 1; }
+.hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 6px; text-align: center; }
+h1 { margin: 6px 0 0; font-size: 26px; font-weight: 600; }
+.res-ico { width: 84px; height: 84px; border-radius: 50%; display: flex; align-items: center; justify-content: center; animation: pop 520ms var(--e-spring); }
+.reason { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 14px; background: rgba(254, 226, 226, .75); color: #7F1D1D; }
+.wait { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 14px; background: rgba(254, 243, 199, .85); color: #78350F; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: #D97706; animation: pulse 1.4s var(--e-inout) infinite; flex: none; }

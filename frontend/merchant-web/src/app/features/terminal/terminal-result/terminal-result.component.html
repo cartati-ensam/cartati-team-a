@@ -1,0 +1,47 @@
+@switch (status()) {
+  @case ('AUTORISEE') {
+    <div class="hero">
+      <span class="res-ico" style="background:#DCFCE7"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2.4" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span>
+      <h1>Paiement autorisé</h1>
+      <span class="num" style="font-size:30px;font-weight:600">{{ flow.amountMinor() | mad }}</span>
+    </div>
+    <div class="col">
+      <div class="kv"><span>Code d'autorisation</span><b class="num">{{ res()?.authorizationCode ?? '—' }}</b></div>
+      <div class="kv"><span>Référence</span><b class="num" [title]="flow.transactionId()">{{ ref() }}</b></div>
+      <div class="kv"><span>Carte</span><b class="num">{{ flow.maskedPan() }}</b></div>
+      <div class="kv"><span>Date</span><b class="num">{{ res()?.respondedAt | frDate }}</b></div>
+    </div>
+    <button class="btn btn-mer" style="margin-top:auto;height:50px" (click)="flow.restart()">Nouveau paiement</button>
+  }
+  @case ('REFUSEE') {
+    <div class="hero">
+      <span class="res-ico" style="background:#FEE2E2"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#B91C1C" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+      <h1>Paiement refusé</h1>
+      <span class="num muted" style="font-size:22px;font-weight:600">{{ flow.amountMinor() | mad }}</span>
+    </div>
+    <div class="reason" role="alert">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+      <div class="col" style="gap:2px"><b style="font-size:15px">{{ reason() }}</b><span class="num" style="font-size:11px;opacity:.7">{{ res()?.refusalCode }}</span></div>
+    </div>
+    <span class="muted" style="font-size:13px;text-align:center">Aucun montant n'a été débité. Proposez un autre moyen de paiement.</span>
+    <div class="row" style="margin-top:auto;gap:10px">
+      <button class="btn btn-white" style="border-radius:14px;flex:1" (click)="flow.cancel()">Annuler</button>
+      <button class="btn btn-mer" style="flex:1.4" (click)="flow.restart()">Essayer une autre carte</button>
+    </div>
+  }
+  @default {
+    <div class="hero">
+      <span class="res-ico" style="background:#FEF3C7"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+      <h1>Paiement en cours de vérification</h1>
+      <span class="num muted" style="font-size:22px;font-weight:600">{{ flow.amountMinor() | mad }}</span>
+    </div>
+    <div class="wait" role="status">
+      <span class="dot"></span>
+      <span style="font-size:14px">La banque n'a pas encore répondu. <b>Ne remettez pas la marchandise</b> et ne relancez pas le paiement.</span>
+    </div>
+    <span class="muted" style="font-size:13px;text-align:center">Nous mettrons cet écran à jour automatiquement · vérification toutes les 3 s</span>
+    <div class="row" style="margin-top:auto;justify-content:center;font-size:13px;color:#78350F">
+      <span class="spin" style="border-color:rgba(180,83,9,.25);border-top-color:#B45309"></span>Vérification n° {{ flow.polls() + 1 }}…
+    </div>
+  }
+}

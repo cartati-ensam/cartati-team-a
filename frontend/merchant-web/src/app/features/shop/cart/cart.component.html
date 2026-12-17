@@ -1,0 +1,39 @@
+<div class="scene-mer page">
+  <app-shop-header mode="back" />
+  <main class="container wrap">
+    <section class="glass glass-mer col lines">
+      <div class="row" style="justify-content:space-between;align-items:baseline;margin-bottom:8px">
+        <h1>Panier</h1><span class="muted" style="font-size:14px">{{ cart.itemCount() }} articles</span>
+      </div>
+      @for (l of cart.items(); track l.product.id) {
+        <div class="line" [class.leaving]="leaving() === l.product.id">
+          <div class="thumb"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2446B8" stroke-width="1.3" aria-hidden="true"><path [attr.d]="l.product.icon"/></svg></div>
+          <div class="col" style="gap:2px;min-width:0"><b style="font-size:16px">{{ l.product.name }}</b><span class="num muted" style="font-size:13px">{{ l.product.priceMinor | mad }} / unité</span></div>
+          <div class="row" style="gap:8px">
+            <button class="step" aria-label="Diminuer" [disabled]="l.quantity <= 1" (click)="cart.updateQuantity(l.product.id, l.quantity - 1)">−</button>
+            <span class="num" style="min-width:24px;text-align:center;font-weight:600">{{ l.quantity }}</span>
+            <button class="step" aria-label="Augmenter" [disabled]="l.quantity >= max" (click)="cart.updateQuantity(l.product.id, l.quantity + 1)">+</button>
+          </div>
+          <b class="num sum">{{ l.product.priceMinor * l.quantity | mad }}</b>
+          <button class="rm" [attr.aria-label]="'Retirer ' + l.product.name" (click)="remove(l.product.id)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+          </button>
+        </div>
+      } @empty {
+        <div class="empty">
+          <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="#9AA3BD" stroke-width="1.2" aria-hidden="true"><path d="M3 4h2l2.5 11h11L21 7H6.5"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>
+          <b style="font-size:18px;color:#121A33">Votre panier est vide</b>
+          <a class="btn btn-mer" routerLink="/boutique" style="text-decoration:none">Retour à la boutique</a>
+        </div>
+      }
+    </section>
+    <aside class="glass glass-mer col summary">
+      <b style="font-size:18px">Récapitulatif</b>
+      <div class="kv2"><span class="muted">Sous-total</span><span class="num">{{ cart.totalMinor() | mad }}</span></div>
+      <div class="kv2"><span class="muted">Livraison</span><span class="num">0,00 MAD</span></div>
+      <div class="kv2 total"><b>Total</b><span class="num">{{ cart.totalMinor() | mad }}</span></div>
+      <button class="btn btn-mer" style="height:52px;margin-top:6px" [disabled]="cart.totalMinor() === 0" (click)="pay()">Payer</button>
+      <span class="muted" style="font-size:12px;text-align:center">Paiement simulé · CARTATI</span>
+    </aside>
+  </main>
+</div>

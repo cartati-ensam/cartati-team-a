@@ -1,0 +1,10 @@
+.pick { padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.day { width: 44px; height: 44px; border-radius: 12px; border: 0; background: rgba(255, 255, 255, .6); font: 600 13px var(--font-ui); color: #16235A; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.day.on { background: #16235A; color: #fff; }
+.k { display: flex; flex-direction: column; gap: 6px; }
+.big { font-size: 28px; font-weight: 600; } .big small { font-size: 13px; }
+.print-only { display: none; margin: 0; font-size: 20px; }
+@media print {
+  .no-print { display: none !important; }
+  .print-only { display: block; }
+}

@@ -1,0 +1,8 @@
+.layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 28px; align-items: start; }
+.hero { aspect-ratio: 4/3; border-radius: 20px; background: linear-gradient(160deg, #EEF2FD, #C9D6F6); display: flex; align-items: center; justify-content: center; }
+.thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.thumbs div { aspect-ratio: 1; border-radius: 12px; background: #E4EAF8; }
+.thumbs .on { background: #D6E0FA; box-shadow: 0 0 0 2px #2446B8; }
+.info { padding: 30px 32px; gap: 18px; }
+h1 { margin: 0; font-size: 36px; letter-spacing: -.01em; }
+@media (max-width: 720px) { .layout { grid-template-columns: 1fr; } }

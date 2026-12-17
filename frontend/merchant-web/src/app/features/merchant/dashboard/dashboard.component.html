@@ -1,0 +1,86 @@
+<main class="bo-main">
+  <header class="glass glass-mer topbar">
+    <div class="col"><span class="muted" style="font-size:12px">{{ today }}</span><b style="font-size:18px">Tableau de bord</b></div>
+    <form class="field search" (submit)="search($event)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5370" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input name="q" placeholder="Rechercher une référence (TX-…)" aria-label="Rechercher une référence" [value]="q()" (input)="q.set($any($event.target).value)">
+    </form>
+    <a class="btn btn-mer" routerLink="/paiement/carte" style="text-decoration:none">+ Nouveau paiement</a>
+    <span class="avatar" [attr.aria-label]="ctx.merchant()?.name">{{ ctx.initials() }}</span>
+  </header>
+
+  <section class="glass-dark-mer hello">
+    <div class="col" style="gap:6px">
+      <span style="font-size:13px;opacity:.75">{{ ctx.merchant()?.name ?? '…' }} · {{ data()?.activeTerminals ?? '–' }} terminaux actifs</span>
+      <span class="greet">Bonjour {{ firstName() }}, <span style="color:#9DB4FF">bonne journée de ventes.</span></span>
+    </div>
+    <div class="row" style="gap:10px">
+      <a class="btn btn-white" routerLink="/marchand/releves" style="text-decoration:none">Relevé du jour</a>
+      <button class="btn ghost" (click)="exportCsv()" [disabled]="!data()">Exporter CSV</button>
+    </div>
+  </section>
+
+  @if (error(); as e) {
+    <div class="err-box" role="alert">{{ e }} <button class="link right" (click)="load()">Réessayer</button></div>
+  }
+
+  @if (data(); as d) {
+    <div class="grid-auto">
+      <div class="glass glass-mer kpi k"><span class="muted kl">Chiffre d'affaires aujourd'hui</span><span class="num kv-big">{{ d.revenueTodayMinor | mad:false }} <small>MAD</small></span>
+        <span class="trend" [style.color]="d.revenueTrendPct >= 0 ? '#15803D' : '#B91C1C'">{{ d.revenueTrendPct >= 0 ? '▲' : '▼' }} {{ abs(d.revenueTrendPct) }} % vs hier</span></div>
+      <div class="glass glass-mer kpi k"><span class="muted kl">Transactions</span><span class="num kv-big">{{ d.transactionsToday }}</span><span class="muted" style="font-size:12px">dont {{ d.pendingToday }} en attente</span></div>
+      <div class="glass glass-mer kpi k"><span class="muted kl">Taux d'acceptation</span><span class="num kv-big">{{ pct(d.acceptanceRatePct) }} %</span>
+        <div class="track"><div [style.width.%]="d.acceptanceRatePct"></div></div></div>
+      <div class="glass glass-mer kpi k"><span class="muted kl">Remboursements aujourd'hui</span><span class="num kv-big">{{ d.refundsTodayMinor | mad:false }} <small>MAD</small></span><span class="muted" style="font-size:12px">{{ d.refundsTodayCount }} opération(s)</span></div>
+    </div>
+
+    <div class="two">
+      <section class="glass glass-mer panel">
+        <div class="row" style="justify-content:space-between;align-items:baseline"><b class="panel-title">Chiffre d'affaires · 7 jours</b><span class="num muted" style="font-size:13px">total {{ total7() | mad }}</span></div>
+        <div class="bars" role="img" [attr.aria-label]="'Chiffre d’affaires des 7 derniers jours, total ' + (total7() | mad)">
+          @for (b of bars(); track b.date; let last = $last) {
+            <div class="bar-col">
+              <span class="num muted" style="font-size:11px">{{ b.k }}</span>
+              <div class="bar" [style.height.%]="b.h" [class.today]="last" [title]="(b.amountMinor | mad)"></div>
+              <span class="muted" style="font-size:12px" [style.font-weight]="last ? 700 : 400">{{ b.day }}</span>
+            </div>
+          }
+        </div>
+      </section>
+      <section class="glass glass-mer panel">
+        <div class="row" style="justify-content:space-between;align-items:baseline"><b class="panel-title">Répartition des statuts · aujourd'hui</b><a class="link" routerLink="/marchand/transactions">Voir tout</a></div>
+        @for (m of mix(); track m.status) {
+          <a class="mix" [routerLink]="'/marchand/transactions'" [queryParams]="{ statut: m.status }">
+            <app-status-badge [status]="m.status" />
+            <div class="track"><div [style.width.%]="m.p" [style.background]="m.color"></div></div>
+            <span class="num" style="font-size:13px;text-align:right">{{ m.count }}</span>
+          </a>
+        }
+      </section>
+    </div>
+
+    <section class="glass glass-mer" style="padding:20px 10px 10px;display:flex;flex-direction:column;gap:8px">
+      <div class="row" style="justify-content:space-between;align-items:baseline;padding:0 14px"><b class="panel-title">10 dernières transactions</b><a class="link" routerLink="/marchand/transactions">Toutes les transactions →</a></div>
+      <div style="overflow-x:auto">
+        <table class="dt">
+          <thead><tr><th>Date</th><th>Référence</th><th>Carte</th><th>Terminal</th><th>Statut</th><th style="text-align:right">Montant</th></tr></thead>
+          <tbody>
+            @for (t of d.latest; track t.transactionId) {
+              <tr class="click" (click)="open(t.transactionId)">
+                <td class="num" style="font-size:13px">{{ t.createdAt | frDate:'short' }}</td>
+                <td class="num" style="font-size:13px"><a [routerLink]="['/marchand/transactions', t.transactionId]" style="color:#16235A">{{ t.reference }}</a></td>
+                <td class="num" style="font-size:13px">{{ t.maskedPan }}</td>
+                <td class="muted" style="font-size:13px">{{ t.terminalLabel }}</td>
+                <td><app-status-badge [status]="t.status" /></td>
+                <td class="num" style="text-align:right;font-weight:600">{{ t.amountMinor | mad }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @else if (!error()) {
+    <div class="grid-auto">@for (i of [1, 2, 3, 4]; track i) { <div class="glass glass-mer kpi skel" style="height:118px"></div> }</div>
+    <div class="glass glass-mer skel" style="height:300px"></div>
+  }
+</main>

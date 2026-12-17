@@ -1,0 +1,72 @@
+<div class="scene-mer term">
+  <header class="glass glass-mer head">
+    <a routerLink="/marchand" class="logo" aria-label="Espace commerçant">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+    </a>
+    <b style="font-size:17px;letter-spacing:.02em">CARTATI <span style="font-weight:400">Terminal</span></b>
+    <span class="muted" style="font-size:13px">TechStore Casablanca · {{ flow.fromShop() ? 'Boutique en ligne' : 'TPE-03' }}</span>
+    <nav class="steps" aria-label="Étapes">
+      @for (s of steps(); track s.n) {
+        <span [class.done]="s.done" [class.cur]="s.cur"><i>{{ s.n }}</i>{{ s.label }}</span>
+      }
+    </nav>
+  </header>
+
+  <div class="body">
+    <div class="left">
+      <div class="flip">
+        <div class="flip-in" [class.back]="flipped()">
+          <div class="cv cv-classic big face" [class]="glow()">
+            <div class="cv-row">
+              <div class="row" style="gap:10px"><span class="chip"></span>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" opacity=".85" aria-hidden="true"><path d="M8 8a6 6 0 0 1 0 8M12 5a10 10 0 0 1 0 14M16 2.5a13 13 0 0 1 0 19"/></svg>
+              </div>
+              <span class="cv-tag">{{ flow.method() === 'qr' ? 'Portefeuille' : 'Classique' }}</span>
+            </div>
+            <span class="cv-pan z">
+              @for (d of panDigits(); track $index) {<span [class.ghost]="d.ghost" [class.typed]="!d.ghost">{{ d.c }}</span>}
+            </span>
+            <div class="cv-row" style="align-items:flex-end">
+              <div class="row" style="gap:26px">
+                <div class="col" style="gap:3px"><span class="cv-meta">Titulaire</span><span class="cv-val">{{ nameShown() }}</span></div>
+                <div class="col" style="gap:3px"><span class="cv-meta">Expire</span><span class="cv-val">{{ card.expiry() || 'MM/AA' }}</span></div>
+              </div>
+              <span class="cv-mark">CARTATI</span>
+            </div>
+          </div>
+          <div class="cv cv-classic big face face-back" style="padding:0;justify-content:flex-start">
+            <div style="height:46px;background:#0A0F2B;margin-top:24px"></div>
+            <div class="row" style="gap:10px;margin:20px 24px 0">
+              <div class="sign"></div>
+              <div class="num cvv">{{ '•'.repeat(card.cvvLength()) || '···' }}</div>
+            </div>
+            <span style="font-size:9px;opacity:.6;margin:16px 24px 0">Simulation pédagogique CARTATI — aucune valeur réelle.</span>
+          </div>
+        </div>
+      </div>
+      <p class="caption">{{ caption() }}</p>
+      <div class="row" style="gap:10px">
+        <span class="badge trust"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 1.5l5 2v4c0 3.2-2.2 5.6-5 6.9C5.2 13.1 3 10.7 3 7.5v-4z"/></svg>Chiffré de bout en bout</span>
+        <span class="badge trust"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>Numéro jamais conservé</span>
+      </div>
+    </div>
+    <section class="glass glass-mer panel-r">
+      <router-outlet />
+    </section>
+  </div>
+
+  @if (useMocks) {
+    <div class="demo-bar" role="group" aria-label="Démo : réponse de la banque">
+      <span style="opacity:.8">Démo · réponse de la banque :</span>
+      @for (s of scenarios; track s.key) {
+        <button [class.on]="demo.scenario() === s.key" [style.background]="demo.scenario() === s.key ? s.color : null" (click)="demo.scenario.set(s.key)">{{ s.label }}</button>
+      }
+      @if (demo.scenario() === 'ko') {
+        <select [value]="demo.refusal()" (change)="demo.refusal.set($any($event.target).value)" aria-label="Motif du refus">
+          @for (c of refusalCodes; track c) { <option [value]="c">{{ label(c) }}</option> }
+        </select>
+      }
+      @if (demo.scenario() === 'otp') { <span style="opacity:.8">code client : <b class="num">{{ demo.otpCode }}</b></span> }
+    </div>
+  }
+</div>

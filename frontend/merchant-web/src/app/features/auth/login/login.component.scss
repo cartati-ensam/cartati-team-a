@@ -1,0 +1,13 @@
+.login { min-height: 100vh; padding: 40px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 32px; color: var(--a900); }
+.hero { padding: 44px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; min-height: 560px; }
+.logo { width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, #2F5BEA, #1E2F6B); display: flex; align-items: center; justify-content: center; }
+h1 { margin: 0; font-size: 44px; font-weight: 500; letter-spacing: -.02em; line-height: 1.08; }
+.hero p { margin: 0; font-size: 15px; opacity: .75; max-width: 420px; line-height: 1.5; }
+.deco { width: 280px; position: absolute; right: -50px; top: 110px; transform: rotate(-8deg); opacity: .9; }
+.form { padding: 44px 48px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+h2 { margin: 0; font-size: 30px; font-weight: 500; }
+.locked { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 16px; background: rgba(254, 226, 226, .85); color: #7F1D1D; animation: rise 420ms var(--e-out); }
+.eye { border: 0; background: transparent; padding: 0; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ink-2); }
+.demo { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .5); font-size: 12px; }
+.demo button { display: flex; justify-content: space-between; gap: 10px; border: 0; background: rgba(255, 255, 255, .7); border-radius: 10px; padding: 8px 10px; cursor: pointer; font: 500 12px var(--font-ui); color: #16235A; }
+@media (max-width: 900px) { .login { grid-template-columns: 1fr; padding: 16px; } .hero { min-height: 280px; } h1 { font-size: 32px; } }

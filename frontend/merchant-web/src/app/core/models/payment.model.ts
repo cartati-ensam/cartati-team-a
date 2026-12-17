@@ -25,6 +25,8 @@ export interface Product {
   category: string;
   /** Integer cents (minor units), e.g. 12500 = 125.00 MAD. Never float in API payloads. */
   priceMinor: number;
+  /** SVG path drawn in the product image slot (demo shop has no real pictures). */
+  icon?: string;
 }
 
 export interface CartItem {
@@ -32,17 +34,36 @@ export interface CartItem {
   quantity: number;
 }
 
+export type PaymentChannel = 'ECOMMERCE' | 'TERMINAL' | 'WALLET_QR';
+
 export interface CreatePaymentRequest {
   idempotencyKey: string;
   merchantId: string;
   amountMinor: number;
   currency: 'MAD';
-  channel: 'ECOMMERCE';
+  channel: PaymentChannel;
   pan: string;
   expiry: string;
   cvv: string;
   otp?: string;
   transactionId?: string;
+  terminalId?: string;
+}
+
+/**
+ * QR / mobile wallet payment: the terminal reads a token + one-time cryptogram, never a PAN.
+ * MISSING-ENDPOINT PAY-02: acquirer-service does not accept this payload yet.
+ */
+export interface WalletPaymentRequest {
+  idempotencyKey: string;
+  transactionId: string;
+  merchantId: string;
+  terminalId?: string;
+  amountMinor: number;
+  currency: 'MAD';
+  channel: 'WALLET_QR';
+  /** Raw content of the QR code, e.g. CTI1.tok_7Q2F.cry_93ab41 */
+  qrPayload: string;
 }
 
 export interface PaymentResponse {
@@ -56,8 +77,28 @@ export interface PaymentResponse {
   respondedAt: string;
 }
 
+/** 123456 -> "1 234,56" (French format, integer cents in, never a float in the API). */
+export function formatAmount(amountMinor: number): string {
+  const negative = amountMinor < 0;
+  const abs = Math.abs(Math.trunc(amountMinor));
+  const units = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const cents = (abs % 100).toString().padStart(2, '0');
+  return `${negative ? '− ' : ''}${units},${cents}`;
+}
+
+/** 123456 -> "1 234,56 MAD" */
 export function formatAmountMad(amountMinor: number): string {
-  return `${(amountMinor / 100).toFixed(2)} MAD`;
+  return `${formatAmount(amountMinor)} MAD`;
+}
+
+/** "1 234,56" or "1234.5" typed by a user -> integer cents, or null if invalid. */
+export function parseAmountToMinor(text: string): number | null {
+  const clean = text.replace(/\s/g, '').replace(',', '.');
+  if (!/^\d+(\.\d{0,2})?$/.test(clean)) {
+    return null;
+  }
+  const [units, decimals = ''] = clean.split('.');
+  return Number(units) * 100 + Number(decimals.padEnd(2, '0'));
 }
 
 export function refusalMessage(code?: RefusalCode): string {

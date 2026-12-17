@@ -1,0 +1,16 @@
+.wrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.methods { flex: 999 1 560px; min-width: 0; padding: 26px 28px; gap: 16px; }
+h1 { margin: 0; font-size: 30px; }
+.pm { display: flex; gap: 16px; align-items: center; padding: 18px 20px; border-radius: 20px; cursor: pointer; font: inherit; color: inherit; text-align: left; width: 100%;
+  background: rgba(255, 255, 255, .45); border: 1px solid rgba(18, 26, 51, .1); transition: all 240ms var(--e-out); }
+.pm.on { background: rgba(255, 255, 255, .9); border: 2px solid #2446B8; }
+.ico { width: 56px; height: 56px; border-radius: 16px; background: rgba(18, 26, 51, .07); color: #16235A; display: flex; align-items: center; justify-content: center; flex: none; }
+.pm.on .ico { background: linear-gradient(135deg, #2F5BEA, #1E2F6B); color: #fff; }
+.radio { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #9AA3BD; display: flex; align-items: center; justify-content: center; }
+.radio span { width: 10px; height: 10px; border-radius: 50%; }
+.pm.on .radio { border-color: #2446B8; } .pm.on .radio span { background: #2446B8; }
+.ref { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .55); font-size: 13px; color: #4A5370; }
+.summary { flex: 1 1 360px; padding: 24px 26px; gap: 12px; }
+.kv2 { display: flex; justify-content: space-between; font-size: 14px; }
+.total { align-items: baseline; padding-top: 12px; border-top: 1px solid rgba(18, 26, 51, .1); }
+.total .num { font-size: 28px; font-weight: 600; color: #2446B8; }

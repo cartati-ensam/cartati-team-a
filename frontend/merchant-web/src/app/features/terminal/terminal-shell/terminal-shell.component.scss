@@ -1,0 +1,24 @@
+.term { min-height: 100vh; padding: 28px 40px; display: flex; flex-direction: column; gap: 22px; color: #121A33; }
+.head { min-height: 64px; border-radius: 20px; display: flex; flex-wrap: wrap; align-items: center; padding: 8px 22px; gap: 16px; }
+.logo { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #2F5BEA, #1E2F6B); display: flex; align-items: center; justify-content: center; }
+.steps { margin-left: auto; display: flex; gap: 22px; font-size: 13px; font-weight: 600; color: #5F6884; }
+.steps span { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 2px solid transparent; }
+.steps i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; background: #5F6884; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+.steps .done, .steps .cur { color: #16235A; } .steps .done i, .steps .cur i { background: #2446B8; }
+.steps .cur { border-bottom-color: #2446B8; }
+.body { flex: 1; display: grid; grid-template-columns: 1.05fr 1fr; gap: 28px; min-height: 0; }
+.left { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+.big { width: 400px; max-width: 100%; }
+.big .cv-pan { font-size: 23px; }
+.cv-row { display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 1; }
+.z { position: relative; z-index: 1; }
+.ghost { opacity: .4; }
+.typed { animation: fadein 150ms var(--e-out); }
+.sign { flex: 1; height: 38px; border-radius: 6px; background: repeating-linear-gradient(90deg, #E9ECF5 0 6px, #DCE1EE 6px 12px); }
+.cvv { width: 64px; height: 38px; border-radius: 6px; background: #fff; color: #16235A; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 16px; box-shadow: 0 0 0 3px #2F5BEA; }
+.caption { margin: 0; font-size: 14px; font-weight: 500; color: #16235A; min-height: 20px; }
+.trust { background: rgba(255, 255, 255, .7); color: #16235A; }
+.panel-r { padding: 26px 28px; display: flex; flex-direction: column; min-height: 560px; }
+.demo-bar select { height: 30px; border-radius: 999px; border: 0; padding: 0 10px; font: 600 12px var(--font-ui); }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 960px) { .body { grid-template-columns: 1fr; } .term { padding: 16px; } .steps { margin-left: 0; } }

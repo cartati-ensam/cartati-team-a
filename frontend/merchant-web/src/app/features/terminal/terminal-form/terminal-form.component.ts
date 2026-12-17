@@ -1,0 +1,136 @@
+import { Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { environment } from '../../../../environments/environment';
+import { MadPipe } from '../../../core/format';
+import { TerminalCardState } from '../terminal-shell/terminal-shell.component';
+import { PaymentFlowService } from '../payment-flow.service';
+
+const TEST_CARD = { name: 'Salma Alaoui', pan: '4970101201561234', expiry: '12/29', cvv: '123' };
+
+export function luhnValid(pan: string): boolean {
+  if (!/^\d{13,19}$/.test(pan)) {
+    return false;
+  }
+  let sum = 0;
+  [...pan].reverse().forEach((ch, i) => {
+    let d = Number(ch);
+    if (i % 2) {
+      d *= 2;
+      if (d > 9) {
+        d -= 9;
+      }
+    }
+    sum += d;
+  });
+  return sum % 10 === 0;
+}
+
+export function expired(expiry: string, now = new Date()): boolean {
+  const m = /^(\d{2})\/(\d{2})$/.exec(expiry);
+  if (!m) {
+    return false;
+  }
+  const month = Number(m[1]);
+  const year = 2000 + Number(m[2]);
+  if (month < 1 || month > 12) {
+    return true;
+  }
+  return year < now.getFullYear() || (year === now.getFullYear() && month < now.getMonth() + 1);
+}
+
+/**
+ * A-05 · Saisie de la carte — /paiement/carte and A-06 · Paiement par QR — /paiement/qr (P1 Hanane).
+ * Client-side checks are for comfort only: the issuer does the real verification.
+ */
+@Component({
+  selector: 'app-terminal-form',
+  standalone: true,
+  imports: [MadPipe],
+  templateUrl: './terminal-form.component.html',
+  styleUrl: './terminal-form.component.scss'
+})
+export class TerminalFormComponent implements OnInit, OnDestroy {
+  readonly mode = input<'card' | 'qr'>('card');
+  protected readonly flow = inject(PaymentFlowService);
+  protected readonly card = inject(TerminalCardState);
+  private readonly router = inject(Router);
+  protected readonly useMocks = environment.useMocks;
+  protected readonly tab = signal<'card' | 'qr'>('card');
+  protected readonly cvv = signal('');
+  protected readonly qr = signal(environment.useMocks ? 'CTI1.tok_7Q2F.cry_93ab41' : '');
+
+  protected readonly panSpaced = computed(() => this.card.pan().replace(/(.{4})(?=.)/g, '$1 '));
+  protected readonly panErr = computed(() => this.card.pan().length === 16 && !luhnValid(this.card.pan()));
+  protected readonly expErr = computed(() => this.card.expiry().length === 5 && expired(this.card.expiry()));
+  protected readonly cardOk = computed(() =>
+    luhnValid(this.card.pan()) && this.card.expiry().length === 5 && !this.expErr() && this.cvv().length === 3 && this.card.name().trim().length > 1);
+  protected readonly canPay = computed(() => !this.flow.sending() && (this.tab() === 'qr' ? this.qr().trim().length > 8 : this.cardOk()));
+
+  ngOnInit(): void {
+    this.tab.set(this.mode());
+    this.flow.setMethod(this.mode());
+    this.flow.ensureStarted();
+    if (this.flow.step() !== 'form') {
+      this.flow.step.set('form');
+    }
+  }
+
+  ngOnDestroy(): void {
+    // The CVV never outlives the form.
+    this.cvv.set('');
+    this.card.cvvLength.set(0);
+  }
+
+  protected switchTab(tab: 'card' | 'qr'): void {
+    void this.router.navigate([tab === 'card' ? '/paiement/carte' : '/paiement/qr']);
+  }
+
+  protected onName(e: Event): void {
+    const v = (e.target as HTMLInputElement).value.replace(/[^A-Za-zÀ-ÿ' -]/g, '').slice(0, 26);
+    this.card.name.set(v);
+    (e.target as HTMLInputElement).value = v;
+  }
+
+  protected onPan(e: Event): void {
+    const v = (e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 16);
+    this.card.pan.set(v);
+    (e.target as HTMLInputElement).value = this.panSpaced();
+  }
+
+  protected onExp(e: Event): void {
+    let v = (e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 4);
+    if (v.length > 2) {
+      v = `${v.slice(0, 2)}/${v.slice(2)}`;
+    }
+    this.card.expiry.set(v);
+    (e.target as HTMLInputElement).value = v;
+  }
+
+  protected onCvv(e: Event): void {
+    const v = (e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 3);
+    this.cvv.set(v);
+    this.card.cvvLength.set(v.length);
+    (e.target as HTMLInputElement).value = v;
+  }
+
+  protected fillTest(): void {
+    this.card.name.set(TEST_CARD.name);
+    this.card.pan.set(TEST_CARD.pan);
+    this.card.expiry.set(TEST_CARD.expiry);
+    this.cvv.set(TEST_CARD.cvv);
+    this.card.cvvLength.set(3);
+  }
+
+  protected pay(): void {
+    if (!this.canPay()) {
+      return;
+    }
+    if (this.tab() === 'qr') {
+      this.flow.payByQr(this.qr().trim());
+      return;
+    }
+    this.flow.payByCard({ name: this.card.name(), pan: this.card.pan(), expiry: this.card.expiry(), cvv: this.cvv() });
+    this.card.clear();
+    this.cvv.set('');
+  }
+}
