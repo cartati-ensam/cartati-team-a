@@ -101,7 +101,10 @@ public class PaymentService {
 
     private Payment resolveOrCreatePayment(CreatePaymentRequest request, Money amount, Instant now) {
         if (request.transactionId() != null) {
-            return store.getById(request.transactionId());
+            Optional<Payment> byId = store.findById(request.transactionId());
+            if (byId.isPresent()) {
+                return byId.get();
+            }
         }
         Optional<Payment> existing = store.findByIdempotencyKey(request.idempotencyKey());
         if (existing.isPresent()) {
