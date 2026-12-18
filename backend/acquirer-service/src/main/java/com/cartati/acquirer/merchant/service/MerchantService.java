@@ -5,10 +5,12 @@ import com.cartati.acquirer.merchant.domain.MerchantStatus;
 import com.cartati.acquirer.merchant.dto.MerchantCreateRequest;
 import com.cartati.acquirer.merchant.dto.MerchantResponse;
 import com.cartati.acquirer.merchant.dto.MerchantUpdateRequest;
+import com.cartati.acquirer.merchant.exception.BusinessException;
 import com.cartati.acquirer.merchant.exception.ConflictException;
 import com.cartati.acquirer.merchant.exception.NotFoundException;
 import com.cartati.acquirer.merchant.mapper.MerchantMapper;
 import com.cartati.acquirer.merchant.repository.MerchantRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +49,17 @@ public class MerchantService {
     @Transactional(readOnly = true)
     public MerchantResponse get(UUID merchantId) {
         return merchantMapper.toResponse(findMerchant(merchantId));
+    }
+
+    /** MER-01: merchant linked to the connected user, set by the gateway in X-User-Id. */
+    @Transactional(readOnly = true)
+    public MerchantResponse me(UUID userId) {
+        if (userId == null) {
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "X-User-Id is required");
+        }
+        return merchantRepository.findByOwnerUserId(userId)
+                .map(merchantMapper::toResponse)
+                .orElseThrow(() -> new NotFoundException("No merchant linked to user " + userId));
     }
 
     @Transactional

@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -38,6 +39,12 @@ public class MerchantController {
     @GetMapping
     public List<MerchantResponse> list() {
         return merchantService.list();
+    }
+
+    /** MER-01: X-User-Id is rewritten by the gateway from the JWT, never trusted from the client. */
+    @GetMapping("/me")
+    public MerchantResponse me(@RequestHeader(value = "X-User-Id", required = false) UUID userId) {
+        return merchantService.me(userId);
     }
 
     @GetMapping("/{merchantId}")
