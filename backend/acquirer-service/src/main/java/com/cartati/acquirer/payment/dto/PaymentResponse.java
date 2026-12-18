@@ -17,7 +17,7 @@ public record PaymentResponse(
         Instant respondedAt
 ) {
     public static PaymentResponse from(Payment payment, String currency) {
-        return from(payment, currency, null);
+        return from(payment, currency, payment.getAuthorizationCode());
     }
 
     public static PaymentResponse from(Payment payment, String currency, String authorizationCode) {

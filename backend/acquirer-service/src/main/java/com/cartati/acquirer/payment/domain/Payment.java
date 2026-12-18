@@ -51,6 +51,9 @@ public class Payment {
     @Column(name = "refusal_code", length = 40)
     private RefusalCode refusalCode;
 
+    @Column(name = "authorization_code", length = 32)
+    private String authorizationCode;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
@@ -89,8 +92,17 @@ public class Payment {
     }
 
     public void applySwitchDecision(TransactionStatus nextStatus, RefusalCode refusalCode, Instant now) {
+        applySwitchDecision(nextStatus, refusalCode, null, now);
+    }
+
+    public void applySwitchDecision(
+            TransactionStatus nextStatus,
+            RefusalCode refusalCode,
+            String authorizationCode,
+            Instant now) {
         this.status = this.status.transitionTo(nextStatus);
         this.refusalCode = nextStatus == TransactionStatus.REFUSEE ? refusalCode : null;
+        this.authorizationCode = nextStatus == TransactionStatus.AUTORISEE ? authorizationCode : null;
         this.updatedAt = now;
     }
 
@@ -140,6 +152,10 @@ public class Payment {
 
     public RefusalCode getRefusalCode() {
         return refusalCode;
+    }
+
+    public String getAuthorizationCode() {
+        return authorizationCode;
     }
 
     public Long getVersion() {
