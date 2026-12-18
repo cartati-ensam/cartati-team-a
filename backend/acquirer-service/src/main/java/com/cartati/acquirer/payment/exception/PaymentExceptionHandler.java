@@ -44,6 +44,12 @@ public class PaymentExceptionHandler {
                 .withTransactionId(TransactionMdc.current()));
     }
 
+    @ExceptionHandler(InvalidStatusTransitionException.class)
+    ResponseEntity<ProblemDetail> handleInvalidStatusTransition(InvalidStatusTransitionException ex) {
+        return toResponse(Problem.of(ErrorCode.INVALID_STATUS_TRANSITION, ex.getMessage())
+                .withTransactionId(TransactionMdc.current()));
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(Exception ex) {
         return toResponse(Problem.of(ErrorCode.INTERNAL_ERROR, "Unexpected error")
