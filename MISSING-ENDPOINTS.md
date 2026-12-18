@@ -1,6 +1,6 @@
 # Missing endpoints: merchant-web
 
-The merchant-web screens (shop, payment terminal, merchant space) need these endpoints. No backend exposes them yet.
+The merchant-web screens (shop, payment terminal, merchant space) need these endpoints. Some are now exposed by acquirer-service; the rest still need to be implemented.
 
 How the frontend handles them today:
 
@@ -33,6 +33,7 @@ Endpoints already wired (they exist today):
 - `POST /api/acquirer/payments`, `GET /api/acquirer/payments/{transactionId}` (acquirer-service · payment, through P1 Hanane's `AcquirerPaymentService`)
 - `GET /api/merchants/{merchantId}` (temporary stand-in for MER-01, using `environment.defaultMerchantId`)
 - `GET /api/merchants/{merchantId}/terminals`
+- `GET /api/merchants/me` and `GET /api/merchants/{merchantId}/transactions` (acquirer-service · merchant, CFL-105; the frontend HTTP client still has to be switched from its mocks)
 
 ---
 
@@ -86,7 +87,7 @@ Endpoints already wired (they exist today):
   - `404 NOT_FOUND`: no merchant linked to this user
 - **Notes:**
   - The design also shows `legalName`, `mcc`, `address`, `contact` and a short code such as `MER-000142`. They are optional display fields (mocked today) and can be added to `MerchantResponse` later.
-  - Until this endpoint exists, the HTTP service calls `GET /api/merchants/{environment.defaultMerchantId}`.
+  - **Status: implemented** in acquirer-service · merchant: `X-User-Id` is resolved to `merchants.ownerUserId`; `404 NOT_FOUND` when none is linked.
 
 ### MER-02 — GET /api/merchants/{merchantId}/transactions
 
@@ -110,6 +111,7 @@ Endpoints already wired (they exist today):
   - `reference` is the first 8 hex characters of the transactionId, upper case, prefixed `TX-`. The frontend can compute it if the backend prefers not to.
   - Only the masked PAN is ever returned.
   - `403 FORBIDDEN` if `merchantId` is not the caller's merchant.
+  - **Status: implemented** in acquirer-service · merchant: the list is a local projection fed by `transaction.status.changed` (queue `acquirer-service.transaction.status.changed`, V101 migration), idempotent on `eventId` and ordered by `sequence`.
 
 ### MER-03 — GET /api/merchants/{merchantId}/transactions/{transactionId}
 

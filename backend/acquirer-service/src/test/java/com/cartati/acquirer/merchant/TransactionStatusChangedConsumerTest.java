@@ -1,0 +1,97 @@
+package com.cartati.acquirer.merchant;
+
+import com.cartati.acquirer.merchant.domain.MerchantTransaction;
+import com.cartati.acquirer.merchant.domain.MerchantTransactionChannel;
+import com.cartati.acquirer.merchant.dto.TransactionStatusChangedEvent;
+import com.cartati.acquirer.merchant.messaging.TransactionStatusChangedConsumer;
+import com.cartati.acquirer.merchant.repository.MerchantTransactionRepository;
+import com.cartati.acquirer.merchant.repository.ProcessedEventRepository;
+import com.cartati.acquirer.merchant.repository.TerminalRepository;
+import com.cartati.common.status.TransactionStatus;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class TransactionStatusChangedConsumerTest {
+
+    @Mock
+    private MerchantTransactionRepository transactions;
+    @Mock
+    private ProcessedEventRepository processedEvents;
+    @Mock
+    private TerminalRepository terminals;
+    @InjectMocks
+    private TransactionStatusChangedConsumer consumer;
+
+    @Test
+    void createsProjectionFromFirstEvent() {
+        UUID txId = UUID.fromString("7d9f1c2a-4b3e-4c5d-9e8f-0a1b2c3d4e5f");
+        Instant at = Instant.parse("2026-12-18T10:00:00Z");
+        when(processedEvents.claim(any(), any())).thenReturn(1);
+        when(transactions.findById(txId)).thenReturn(Optional.empty());
+
+        consumer.onMessage(event(txId, 0, null, TransactionStatus.EN_ATTENTE, at));
+
+        ArgumentCaptor<MerchantTransaction> saved = ArgumentCaptor.forClass(MerchantTransaction.class);
+        verify(transactions).save(saved.capture());
+        MerchantTransaction projection = saved.getValue();
+        assertThat(projection.getTransactionId()).isEqualTo(txId);
+        assertThat(projection.getTransactionIdText()).isEqualTo(txId.toString());
+        assertThat(projection.getReference()).isEqualTo("TX-7D9F1C2A");
+        assertThat(projection.getMerchantId()).isEqualTo("M-001");
+        assertThat(projection.getStatus()).isEqualTo(TransactionStatus.EN_ATTENTE);
+        assertThat(projection.getCreatedAt()).isEqualTo(at);
+        assertThat(projection.getSequence()).isZero();
+        assertThat(projection.getChannel()).isEqualTo(MerchantTransactionChannel.ECOMMERCE);
+        assertThat(projection.getMaskedPan()).isEqualTo("497010******1234");
+    }
+
+    @Test
+    void ignoresRedeliveredEvent() {
+        UUID txId = UUID.randomUUID();
+        when(processedEvents.claim(any(), any())).thenReturn(0);
+
+        consumer.onMessage(event(txId, 0, null, TransactionStatus.EN_ATTENTE, Instant.now()));
+
+        verify(transactions, never()).findById(any());
+        verify(transactions, never()).save(any());
+    }
+
+    @Test
+    void ignoresEventOlderThanStoredSequence() {
+        UUID txId = UUID.randomUUID();
+        MerchantTransaction stored = new MerchantTransaction();
+        stored.setSequence(5);
+        when(processedEvents.claim(any(), any())).thenReturn(1);
+        when(transactions.findById(txId)).thenReturn(Optional.of(stored));
+
+        consumer.onMessage(event(txId, 3, TransactionStatus.EN_ATTENTE,
+                TransactionStatus.AUTORISEE, Instant.now()));
+
+        verify(transactions, never()).save(any());
+        verify(transactions).findById(txId);
+    }
+
+    private static TransactionStatusChangedEvent event(UUID txId, long sequence,
+                                                       TransactionStatus previous,
+                                                       TransactionStatus status, Instant at) {
+        return new TransactionStatusChangedEvent(
+                UUID.randomUUID(), "transaction.status.changed", "1.0", at,
+                txId, sequence, "M-001", "ECOMMERCE", previous, status,
+                null, null, 3500L, 0L, "MAD", "497010******1234");
+    }
+}
