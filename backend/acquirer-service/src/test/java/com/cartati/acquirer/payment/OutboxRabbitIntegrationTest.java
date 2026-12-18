@@ -41,7 +41,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest(properties = {
         "eureka.client.enabled=false",
         "management.tracing.enabled=false",
-        "acquirer.outbox.poll-delay-ms=60000"
+        "acquirer.outbox.poll-delay-ms=60000",
+        "acquirer.polling.enabled=false"
 })
 @AutoConfigureMockMvc
 @Testcontainers

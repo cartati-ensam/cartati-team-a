@@ -10,7 +10,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest(properties = {
         "eureka.client.enabled=false",
         "management.tracing.enabled=false",
-        "acquirer.outbox.enabled=false"
+        "acquirer.outbox.enabled=false",
+        "acquirer.polling.enabled=false"
 })
 @Testcontainers
 class AcquirerServiceApplicationTests {

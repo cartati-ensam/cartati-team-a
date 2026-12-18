@@ -95,8 +95,38 @@ public class PaymentService {
     public PaymentResponse getTransaction(UUID transactionId) {
         TransactionMdc.set(transactionId);
         Payment payment = store.getById(transactionId);
+        if (payment.getStatus() == TransactionStatus.EN_ATTENTE) {
+            return pollPendingTransaction(transactionId);
+        }
         log.info("Fetched acquirer transaction status={}", payment.getStatus());
         return PaymentResponse.from(payment, Money.MAD);
+    }
+
+    public PaymentResponse pollPendingTransaction(UUID transactionId) {
+        TransactionMdc.set(transactionId);
+        Payment payment = store.getById(transactionId);
+        if (payment.getStatus() != TransactionStatus.EN_ATTENTE) {
+            return PaymentResponse.from(payment, Money.MAD);
+        }
+
+        Optional<SwitchAuthorizationResponse> polled = switchClient.getAuthorization(transactionId);
+        if (polled.isEmpty() || polled.get().status() == null
+                || polled.get().status() == TransactionStatus.EN_ATTENTE) {
+            log.info("Polled switch: payment still EN_ATTENTE");
+            return PaymentResponse.from(payment, Money.MAD);
+        }
+
+        SwitchAuthorizationResponse switchRes = polled.get();
+        Payment updated = store.applyDecision(
+                transactionId,
+                switchRes.status(),
+                switchRes.refusalCode(),
+                switchRes.authorizationCode(),
+                Money.MAD,
+                Instant.now());
+        log.info("Polled switch decision applied status={} refusalCode={}",
+                updated.getStatus(), updated.getRefusalCode());
+        return PaymentResponse.from(updated, Money.MAD, switchRes.authorizationCode());
     }
 
     private Payment resolveOrCreatePayment(CreatePaymentRequest request, Money amount, Instant now) {

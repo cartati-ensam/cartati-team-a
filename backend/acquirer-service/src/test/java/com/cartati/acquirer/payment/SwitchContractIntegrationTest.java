@@ -2,14 +2,18 @@ package com.cartati.acquirer.payment;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.cartati.acquirer.payment.service.PendingPaymentPoller;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
@@ -41,7 +45,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest(properties = {
         "eureka.client.enabled=false",
         "management.tracing.enabled=false",
-        "acquirer.outbox.enabled=false"
+        "acquirer.outbox.enabled=false",
+        "acquirer.polling.delay-ms=60000"
 })
 @AutoConfigureMockMvc
 @Testcontainers
@@ -79,6 +84,9 @@ class SwitchContractIntegrationTest {
 
     @Autowired
     PaymentStatusHistoryRepository historyRepository;
+
+    @Autowired
+    PendingPaymentPoller pendingPaymentPoller;
 
     @BeforeEach
     void resetStub() {
@@ -408,5 +416,121 @@ class SwitchContractIntegrationTest {
                 .get("transactionId").asText());
         assertThat(paymentRepository.findById(txId).orElseThrow().getStatus())
                 .isEqualTo(TransactionStatus.EN_ATTENTE);
+    }
+
+    @Test
+    void pollsPendingTransactionUntilFinalDecisionAndStopsPolling() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse().withStatus(200).withFixedDelay(1200)));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 4500,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(UUID.randomUUID());
+
+        MvcResult result = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("EN_ATTENTE"))
+                .andReturn();
+
+        UUID txId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("transactionId").asText());
+
+        // 1st poll: switch still returns EN_ATTENTE
+        switchStub.stubFor(WireMock.get(urlEqualTo("/api/switch/authorizations/" + txId))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {
+                                  "transactionId": "%s",
+                                  "status": "EN_ATTENTE",
+                                  "respondedAt": "2026-12-18T19:00:01Z"
+                                }
+                                """.formatted(txId))));
+
+        pendingPaymentPoller.pollPending();
+        assertThat(paymentRepository.findById(txId).orElseThrow().getStatus())
+                .isEqualTo(TransactionStatus.EN_ATTENTE);
+
+        // 2nd poll: switch now returns final decision AUTORISEE
+        switchStub.stubFor(WireMock.get(urlEqualTo("/api/switch/authorizations/" + txId))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {
+                                  "transactionId": "%s",
+                                  "status": "AUTORISEE",
+                                  "authorizationCode": "POLL77",
+                                  "respondedAt": "2026-12-18T19:00:04Z"
+                                }
+                                """.formatted(txId))));
+
+        pendingPaymentPoller.pollPending();
+        assertThat(paymentRepository.findById(txId).orElseThrow().getStatus())
+                .isEqualTo(TransactionStatus.AUTORISEE);
+
+        // 3rd poll: must NOT call the switch again for this transaction
+        pendingPaymentPoller.pollPending();
+        switchStub.verify(2, getRequestedFor(urlEqualTo("/api/switch/authorizations/" + txId)));
+    }
+
+    @Test
+    void getPaymentRefreshesPendingStatusFromSwitch() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse().withStatus(200).withFixedDelay(1200)));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 3200,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(UUID.randomUUID());
+
+        MvcResult result = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("EN_ATTENTE"))
+                .andReturn();
+
+        UUID txId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("transactionId").asText());
+
+        switchStub.stubFor(WireMock.get(urlEqualTo("/api/switch/authorizations/" + txId))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {
+                                  "transactionId": "%s",
+                                  "status": "REFUSEE",
+                                  "refusalCode": "BANQUE_INDISPONIBLE",
+                                  "respondedAt": "2026-12-18T19:00:05Z"
+                                }
+                                """.formatted(txId))));
+
+        mockMvc.perform(get("/api/acquirer/payments/" + txId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REFUSEE"))
+                .andExpect(jsonPath("$.refusalCode").value("BANQUE_INDISPONIBLE"));
+
+        assertThat(paymentRepository.findById(txId).orElseThrow().getStatus())
+                .isEqualTo(TransactionStatus.REFUSEE);
     }
 }
