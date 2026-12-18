@@ -533,4 +533,115 @@ class SwitchContractIntegrationTest {
         assertThat(paymentRepository.findById(txId).orElseThrow().getStatus())
                 .isEqualTo(TransactionStatus.REFUSEE);
     }
+
+    @Test
+    void duplicateRequestWithSameIdempotencyKeyReturnsSameResponseWithoutRecallingSwitch() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "AUTORISEE",
+                                  "authorizationCode": "AUTH93",
+                                  "respondedAt": "2026-12-18T21:00:00Z"
+                                }
+                                """)));
+
+        String idemKey = "idem-" + UUID.randomUUID();
+        String body = """
+                {
+                  "idempotencyKey": "%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 4500,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(idemKey);
+
+        long countBefore = paymentRepository.count();
+
+        MvcResult first = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("AUTORISEE"))
+                .andExpect(jsonPath("$.authorizationCode").value("AUTH93"))
+                .andReturn();
+
+        String txId = objectMapper.readTree(first.getResponse().getContentAsString())
+                .get("transactionId").asText();
+
+        mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.transactionId").value(txId))
+                .andExpect(jsonPath("$.status").value("AUTORISEE"))
+                .andExpect(jsonPath("$.authorizationCode").value("AUTH93"))
+                .andExpect(jsonPath("$.amountMinor").value(4500));
+
+        assertThat(paymentRepository.count()).isEqualTo(countBefore + 1);
+        switchStub.verify(1, postRequestedFor(urlEqualTo("/api/switch/authorizations")));
+    }
+
+    @Test
+    void duplicateRequestWithDifferentPayloadReturns409IdempotencyConflict() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "AUTORISEE",
+                                  "authorizationCode": "AUTH94",
+                                  "respondedAt": "2026-12-18T21:00:00Z"
+                                }
+                                """)));
+
+        String idemKey = "idem-" + UUID.randomUUID();
+        String firstBody = """
+                {
+                  "idempotencyKey": "%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 4500,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(idemKey);
+
+        mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(firstBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("AUTORISEE"));
+
+        String conflictingBody = """
+                {
+                  "idempotencyKey": "%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 9900,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(idemKey);
+
+        mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(conflictingBody))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
+
+        switchStub.verify(1, postRequestedFor(urlEqualTo("/api/switch/authorizations")));
+    }
 }

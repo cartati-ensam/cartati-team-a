@@ -38,6 +38,12 @@ public class PaymentExceptionHandler {
                 .withTransactionId(TransactionMdc.current()));
     }
 
+    @ExceptionHandler(IdempotencyConflictException.class)
+    ResponseEntity<ProblemDetail> handleIdempotencyConflict(IdempotencyConflictException ex) {
+        return toResponse(Problem.of(ErrorCode.IDEMPOTENCY_CONFLICT, ex.getMessage())
+                .withTransactionId(TransactionMdc.current()));
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(Exception ex) {
         return toResponse(Problem.of(ErrorCode.INTERNAL_ERROR, "Unexpected error")

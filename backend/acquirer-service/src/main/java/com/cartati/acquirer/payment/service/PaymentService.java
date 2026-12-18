@@ -6,15 +6,19 @@ import com.cartati.acquirer.payment.client.SwitchClient;
 import com.cartati.acquirer.payment.domain.Payment;
 import com.cartati.acquirer.payment.dto.CreatePaymentRequest;
 import com.cartati.acquirer.payment.dto.PaymentResponse;
+import com.cartati.acquirer.payment.exception.IdempotencyConflictException;
+import com.cartati.common.card.PanMasking;
 import com.cartati.common.logging.TransactionMdc;
 import com.cartati.common.money.Money;
 import com.cartati.common.status.TransactionStatus;
 import com.cartati.common.time.DateTimes;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 
@@ -37,19 +41,18 @@ public class PaymentService {
         Money amount = Money.ofMinor(request.amountMinor(), request.currency());
         Instant now = Instant.now();
 
-        Payment payment = resolveOrCreatePayment(request, amount, now);
+        ResolvedPayment resolved = resolveOrCreatePayment(request, amount, now);
+        Payment payment = resolved.payment();
         TransactionMdc.set(payment.getTransactionId());
 
-        if (isFinal(payment.getStatus())) {
-            log.info("Returning stored payment status={} amount={} {}",
-                    payment.getStatus(), amount.toBigDecimal(), amount.currencyCode());
-            return PaymentResponse.from(payment, request.currency());
-        }
-
-        if (payment.getStatus() == TransactionStatus.OTP_REQUIRED
-                && (request.otp() == null || request.otp().isBlank())) {
-            log.info("Payment awaiting OTP submission");
-            return PaymentResponse.from(payment, request.currency());
+        if (!resolved.createdNow()) {
+            boolean otpResubmission = payment.getStatus() == TransactionStatus.OTP_REQUIRED
+                    && request.otp() != null && !request.otp().isBlank();
+            if (!otpResubmission) {
+                log.info("Idempotent duplicate request: returning stored payment status={} amount={} {}",
+                        payment.getStatus(), amount.toBigDecimal(), amount.currencyCode());
+                return PaymentResponse.from(payment, request.currency());
+            }
         }
 
         SwitchAuthorizationRequest switchReq = new SwitchAuthorizationRequest(
@@ -129,29 +132,54 @@ public class PaymentService {
         return PaymentResponse.from(updated, Money.MAD, switchRes.authorizationCode());
     }
 
-    private Payment resolveOrCreatePayment(CreatePaymentRequest request, Money amount, Instant now) {
+    private ResolvedPayment resolveOrCreatePayment(CreatePaymentRequest request, Money amount, Instant now) {
+        Optional<Payment> existing = findExistingPayment(request);
+        if (existing.isPresent()) {
+            Payment payment = existing.get();
+            TransactionMdc.set(payment.getTransactionId());
+            assertSamePaymentRequest(payment, request, amount);
+            return new ResolvedPayment(payment, false);
+        }
+
+        try {
+            Payment created = store.createPending(request, amount, now);
+            TransactionMdc.set(created.getTransactionId());
+            log.info("Created acquirer transaction status={} amount={} {} pan={}",
+                    created.getStatus(), amount.toBigDecimal(), amount.currencyCode(), created.getPanMasked());
+            return new ResolvedPayment(created, true);
+        } catch (DataIntegrityViolationException ex) {
+            Payment payment = findExistingPayment(request)
+                    .orElseThrow(() -> ex);
+            TransactionMdc.set(payment.getTransactionId());
+            assertSamePaymentRequest(payment, request, amount);
+            return new ResolvedPayment(payment, false);
+        }
+    }
+
+    private Optional<Payment> findExistingPayment(CreatePaymentRequest request) {
         if (request.transactionId() != null) {
             Optional<Payment> byId = store.findById(request.transactionId());
             if (byId.isPresent()) {
-                return byId.get();
+                return byId;
             }
         }
-        Optional<Payment> existing = store.findByIdempotencyKey(request.idempotencyKey());
-        if (existing.isPresent()) {
-            return existing.get();
-        }
-        Payment created = store.createPending(request, amount, now);
-        TransactionMdc.set(created.getTransactionId());
-        log.info("Created acquirer transaction status={} amount={} {} pan={}",
-                created.getStatus(), amount.toBigDecimal(), amount.currencyCode(), created.getPanMasked());
-        return created;
+        return store.findByIdempotencyKey(request.idempotencyKey());
     }
 
-    private static boolean isFinal(TransactionStatus status) {
-        return status == TransactionStatus.AUTORISEE
-                || status == TransactionStatus.REFUSEE
-                || status == TransactionStatus.ANNULEE
-                || status == TransactionStatus.CAPTUREE
-                || status == TransactionStatus.REMBOURSEE;
+    private static void assertSamePaymentRequest(Payment existing, CreatePaymentRequest request, Money amount) {
+        String requestedMaskedPan = PanMasking.mask(request.pan());
+        boolean same = existing.getIdempotencyKey().equals(request.idempotencyKey())
+                && existing.getMerchantId().equals(request.merchantId())
+                && Objects.equals(existing.getTerminalId(), request.terminalId())
+                && existing.getAmountCents().equals(amount.amountMinor())
+                && existing.getPanMasked().equals(requestedMaskedPan);
+        if (!same) {
+            throw new IdempotencyConflictException(
+                    "Idempotency conflict: request payload does not match existing payment "
+                            + existing.getTransactionId());
+        }
+    }
+
+    private record ResolvedPayment(Payment payment, boolean createdNow) {
     }
 }

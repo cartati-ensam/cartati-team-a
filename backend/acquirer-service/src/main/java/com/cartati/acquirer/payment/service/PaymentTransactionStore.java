@@ -121,7 +121,7 @@ public class PaymentTransactionStore {
             return payment;
         }
 
-        payment.applySwitchDecision(targetStatus, refusalCode, now);
+        payment.applySwitchDecision(targetStatus, refusalCode, authorizationCode, now);
         payment = paymentRepository.saveAndFlush(payment);
 
         String reason = refusalCode != null ? refusalCode.name() : "Switch decision " + targetStatus.name();
