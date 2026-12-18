@@ -37,7 +37,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "eureka.client.enabled=false",
         "management.tracing.enabled=false",
         "switch.base-url=http://localhost:19999",
-        "acquirer.outbox.enabled=false"
+        "acquirer.outbox.enabled=false",
+        "acquirer.polling.enabled=false"
 })
 @AutoConfigureMockMvc
 @Testcontainers

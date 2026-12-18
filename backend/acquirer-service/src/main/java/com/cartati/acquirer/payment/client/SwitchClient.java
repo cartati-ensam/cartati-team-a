@@ -1,12 +1,19 @@
 package com.cartati.acquirer.payment.client;
 
 import com.cartati.common.logging.TransactionIdMdcFilter;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 @Component
 public class SwitchClient {
+
+    private static final Logger log = LoggerFactory.getLogger(SwitchClient.class);
 
     private final RestClient switchRestClient;
 
@@ -22,5 +29,19 @@ public class SwitchClient {
                 .body(request)
                 .retrieve()
                 .body(SwitchAuthorizationResponse.class);
+    }
+
+    public Optional<SwitchAuthorizationResponse> getAuthorization(UUID transactionId) {
+        try {
+            SwitchAuthorizationResponse response = switchRestClient.get()
+                    .uri("/api/switch/authorizations/{transactionId}", transactionId)
+                    .header(TransactionIdMdcFilter.HEADER, transactionId.toString())
+                    .retrieve()
+                    .body(SwitchAuthorizationResponse.class);
+            return Optional.ofNullable(response);
+        } catch (RestClientException ex) {
+            log.warn("Failed to poll switch status: {}", ex.getMessage());
+            return Optional.empty();
+        }
     }
 }

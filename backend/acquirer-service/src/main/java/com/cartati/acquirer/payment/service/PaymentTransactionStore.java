@@ -60,6 +60,11 @@ public class PaymentTransactionStore {
     }
 
     @Transactional(readOnly = true)
+    public java.util.List<Payment> findPendingTransactions() {
+        return paymentRepository.findTop20ByStatusOrderByCreatedAtAsc(TransactionStatus.EN_ATTENTE);
+    }
+
+    @Transactional(readOnly = true)
     public Payment getById(UUID transactionId) {
         return paymentRepository.findById(transactionId)
                 .orElseThrow(() -> new PaymentNotFoundException(transactionId));
