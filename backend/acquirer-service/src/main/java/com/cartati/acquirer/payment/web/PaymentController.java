@@ -47,4 +47,10 @@ public class PaymentController {
     public ResponseEntity<PaymentResponse> capture(@PathVariable UUID transactionId) {
         return ResponseEntity.ok(paymentService.captureTransaction(transactionId));
     }
+
+    @PostMapping("/{transactionId}/cancel")
+    @Operation(summary = "Cancel a payment before capture (void -> ANNULEE)")
+    public ResponseEntity<PaymentResponse> cancel(@PathVariable UUID transactionId) {
+        return ResponseEntity.ok(paymentService.cancelTransaction(transactionId));
+    }
 }

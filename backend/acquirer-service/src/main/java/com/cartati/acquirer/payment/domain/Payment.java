@@ -112,6 +112,13 @@ public class Payment {
         this.updatedAt = now;
     }
 
+    public void cancel(Instant now) {
+        this.status = this.status.transitionTo(TransactionStatus.ANNULEE);
+        this.refusalCode = null;
+        this.authorizationCode = null;
+        this.updatedAt = now;
+    }
+
     public Money toMoney(String currencyCode) {
         return Money.ofMinor(amountCents, currencyCode);
     }

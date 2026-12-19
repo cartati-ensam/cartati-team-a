@@ -177,6 +177,41 @@ public class PaymentTransactionStore {
         return payment;
     }
 
+    @Transactional
+    public Payment cancel(UUID transactionId, Instant now) {
+        Payment payment = paymentRepository.findById(transactionId)
+                .orElseThrow(() -> new PaymentNotFoundException(transactionId));
+
+        TransactionStatus previous = payment.getStatus();
+        if (previous == TransactionStatus.ANNULEE) {
+            return payment;
+        }
+        if (previous != TransactionStatus.AUTORISEE
+                && previous != TransactionStatus.OTP_REQUIRED
+                && previous != TransactionStatus.EN_ATTENTE) {
+            throw new InvalidStatusTransitionException(
+                    "Cannot cancel payment " + transactionId + " from status " + previous);
+        }
+
+        payment.cancel(now);
+        payment = paymentRepository.saveAndFlush(payment);
+
+        historyRepository.save(PaymentStatusHistory.record(
+                transactionId,
+                previous,
+                TransactionStatus.ANNULEE,
+                "Payment cancelled before capture",
+                now));
+
+        outboxRepository.save(OutboxEvent.pending(
+                transactionId,
+                RabbitMqConfig.TRANSACTION_STATUS_CHANGED_ROUTING_KEY,
+                serializeOutboxPayload(payment, previous, null, Money.MAD, now),
+                now));
+
+        return payment;
+    }
+
     private String serializeOutboxPayload(
             Payment payment,
             TransactionStatus previousStatus,

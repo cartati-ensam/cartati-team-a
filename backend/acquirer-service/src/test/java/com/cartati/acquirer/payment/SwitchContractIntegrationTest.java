@@ -768,4 +768,126 @@ class SwitchContractIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_STATUS_TRANSITION"));
     }
+
+    @Test
+    void cancelsAuthorizedPaymentBeforeCapturePublishesOutboxAndCallsSwitchReversal() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "AUTORISEE",
+                                  "authorizationCode": "AUTH108",
+                                  "respondedAt": "2026-12-18T22:18:00Z"
+                                }
+                                """)));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 5200,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(UUID.randomUUID());
+
+        MvcResult created = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("AUTORISEE"))
+                .andReturn();
+
+        UUID txId = UUID.fromString(objectMapper.readTree(created.getResponse().getContentAsString())
+                .get("transactionId").asText());
+
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations/" + txId + "/reversal"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {
+                                  "transactionId": "%s",
+                                  "status": "ANNULEE",
+                                  "respondedAt": "2026-12-18T22:18:05Z"
+                                }
+                                """.formatted(txId))));
+
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactionId").value(txId.toString()))
+                .andExpect(jsonPath("$.status").value("ANNULEE"))
+                .andExpect(jsonPath("$.amountMinor").value(5200));
+
+        Payment saved = paymentRepository.findById(txId).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(TransactionStatus.ANNULEE);
+
+        assertThat(outboxRepository.findAll())
+                .anySatisfy(e -> {
+                    assertThat(e.getAggregateId()).isEqualTo(txId);
+                    assertThat(e.getEventType()).isEqualTo("transaction.status.changed");
+                    JsonNode payload = objectMapper.readTree(e.getPayload());
+                    assertThat(payload.get("status").asText()).isEqualTo("ANNULEE");
+                });
+
+        // Idempotent second cancel returns 200 ANNULEE
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ANNULEE"));
+
+        switchStub.verify(2, postRequestedFor(urlEqualTo("/api/switch/authorizations/" + txId + "/reversal")));
+    }
+
+    @Test
+    void cancelRefusedWhenPaymentAlreadyCaptured() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "AUTORISEE",
+                                  "authorizationCode": "AUTH109",
+                                  "respondedAt": "2026-12-18T22:18:00Z"
+                                }
+                                """)));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 7100,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(UUID.randomUUID());
+
+        MvcResult created = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("AUTORISEE"))
+                .andReturn();
+
+        UUID txId = UUID.fromString(objectMapper.readTree(created.getResponse().getContentAsString())
+                .get("transactionId").asText());
+
+        Payment payment = paymentRepository.findById(txId).orElseThrow();
+        payment.applySwitchDecision(TransactionStatus.CAPTUREE, null, null, java.time.Instant.now());
+        paymentRepository.saveAndFlush(payment);
+
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_STATUS_TRANSITION"));
+    }
 }

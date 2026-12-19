@@ -46,17 +46,25 @@ public class SwitchClient {
     }
 
     public Optional<SwitchAuthorizationResponse> capture(UUID transactionId) {
+        return postWithRetry("/api/switch/authorizations/{transactionId}/capture", transactionId, "capture");
+    }
+
+    public Optional<SwitchAuthorizationResponse> reverse(UUID transactionId) {
+        return postWithRetry("/api/switch/authorizations/{transactionId}/reversal", transactionId, "reversal");
+    }
+
+    private Optional<SwitchAuthorizationResponse> postWithRetry(String path, UUID transactionId, String action) {
         int maxAttempts = 3;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
                 SwitchAuthorizationResponse response = switchRestClient.post()
-                        .uri("/api/switch/authorizations/{transactionId}/capture", transactionId)
+                        .uri(path, transactionId)
                         .header(TransactionIdMdcFilter.HEADER, transactionId.toString())
                         .retrieve()
                         .body(SwitchAuthorizationResponse.class);
                 return Optional.ofNullable(response);
             } catch (RestClientException ex) {
-                log.warn("Switch capture attempt {}/{} failed: {}", attempt, maxAttempts, ex.getMessage());
+                log.warn("Switch {} attempt {}/{} failed: {}", action, attempt, maxAttempts, ex.getMessage());
             }
         }
         return Optional.empty();

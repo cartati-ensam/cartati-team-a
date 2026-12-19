@@ -142,6 +142,16 @@ public class PaymentService {
         return PaymentResponse.from(captured, Money.MAD);
     }
 
+    public PaymentResponse cancelTransaction(UUID transactionId) {
+        TransactionMdc.set(transactionId);
+        Payment cancelled = store.cancel(transactionId, Instant.now());
+        switchClient.reverse(transactionId);
+        Money amount = cancelled.toMoney(Money.MAD);
+        log.info("Cancelled acquirer transaction status={} amount={} {}",
+                cancelled.getStatus(), amount.toBigDecimal(), amount.currencyCode());
+        return PaymentResponse.from(cancelled, Money.MAD);
+    }
+
     private ResolvedPayment resolveOrCreatePayment(CreatePaymentRequest request, Money amount, Instant now) {
         Optional<Payment> existing = findExistingPayment(request);
         if (existing.isPresent()) {
