@@ -650,6 +650,126 @@ class SwitchContractIntegrationTest {
     }
 
     @Test
+    void capturesAuthorizedPaymentPublishesOutboxAndCallsSwitchCapture() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "AUTORISEE",
+                                  "authorizationCode": "AUTH113",
+                                  "respondedAt": "2026-12-18T21:45:00Z"
+                                }
+                                """)));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 6400,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(UUID.randomUUID());
+
+        MvcResult created = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("AUTORISEE"))
+                .andReturn();
+
+        UUID txId = UUID.fromString(objectMapper.readTree(created.getResponse().getContentAsString())
+                .get("transactionId").asText());
+
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations/" + txId + "/capture"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {
+                                  "transactionId": "%s",
+                                  "status": "CAPTUREE",
+                                  "respondedAt": "2026-12-18T21:45:05Z"
+                                }
+                                """.formatted(txId))));
+
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/capture"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactionId").value(txId.toString()))
+                .andExpect(jsonPath("$.status").value("CAPTUREE"))
+                .andExpect(jsonPath("$.amountMinor").value(6400));
+
+        Payment saved = paymentRepository.findById(txId).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(TransactionStatus.CAPTUREE);
+        assertThat(saved.getCapturedAmountCents()).isEqualTo(6400L);
+
+        assertThat(outboxRepository.findAll())
+                .anySatisfy(e -> {
+                    assertThat(e.getAggregateId()).isEqualTo(txId);
+                    assertThat(e.getEventType()).isEqualTo("transaction.status.changed");
+                    JsonNode payload = objectMapper.readTree(e.getPayload());
+                    assertThat(payload.get("status").asText()).isEqualTo("CAPTUREE");
+                    assertThat(payload.get("capturedAmountMinor").asLong()).isEqualTo(6400L);
+                });
+
+        // Idempotent second capture returns 200 CAPTUREE
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/capture"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CAPTUREE"));
+
+        switchStub.verify(2, postRequestedFor(urlEqualTo("/api/switch/authorizations/" + txId + "/capture")));
+    }
+
+    @Test
+    void captureRefusedWhenStatusIsNotAutorisee() throws Exception {
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "REFUSEE",
+                                  "refusalCode": "SOLDE_INSUFFISANT",
+                                  "respondedAt": "2026-12-18T21:45:00Z"
+                                }
+                                """)));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 1001,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(UUID.randomUUID());
+
+        MvcResult created = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("REFUSEE"))
+                .andReturn();
+
+        UUID txId = UUID.fromString(objectMapper.readTree(created.getResponse().getContentAsString())
+                .get("transactionId").asText());
+
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/capture"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_STATUS_TRANSITION"));
+    }
+
+    @Test
     void cancelsAuthorizedPaymentBeforeCapturePublishesOutboxAndCallsSwitchReversal() throws Exception {
         switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
                 .willReturn(aResponse()

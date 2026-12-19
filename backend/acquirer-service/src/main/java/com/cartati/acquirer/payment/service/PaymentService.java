@@ -132,6 +132,16 @@ public class PaymentService {
         return PaymentResponse.from(updated, Money.MAD, switchRes.authorizationCode());
     }
 
+    public PaymentResponse captureTransaction(UUID transactionId) {
+        TransactionMdc.set(transactionId);
+        Payment captured = store.capture(transactionId, Instant.now());
+        switchClient.capture(transactionId);
+        Money amount = captured.toMoney(Money.MAD);
+        log.info("Captured acquirer transaction status={} amount={} {}",
+                captured.getStatus(), amount.toBigDecimal(), amount.currencyCode());
+        return PaymentResponse.from(captured, Money.MAD);
+    }
+
     public PaymentResponse cancelTransaction(UUID transactionId) {
         TransactionMdc.set(transactionId);
         Payment cancelled = store.cancel(transactionId, Instant.now());
