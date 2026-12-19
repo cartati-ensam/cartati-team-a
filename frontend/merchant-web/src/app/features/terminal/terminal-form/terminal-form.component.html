@@ -41,15 +41,23 @@
     <button class="link" style="align-self:flex-start;min-height:32px" (click)="fillTest()">Remplir avec la carte de test</button>
   }
 } @else {
-  <div class="viewer" aria-hidden="true">
+  <div class="viewer" aria-label="Lecteur de QR code du portefeuille (simulation)">
     <div class="frame"></div>
     <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
     <div class="scan"></div>
+    <button class="scan-btn" type="button" (click)="simulateScan()">Simuler le scan</button>
     <span class="hint">Présentez le QR affiché dans l'application bancaire</span>
   </div>
+  @if (scanned(); as wallet) {
+    <div class="read" role="status">QR lu · jeton {{ wallet.token }} · cryptogramme {{ wallet.cryptogram }}</div>
+  }
   <label class="col" style="gap:6px"><span class="lbl" style="color:#4A5370">Ou coller le code (démo)</span>
-    <span class="field"><input class="num" [value]="qr()" (input)="qr.set($any($event.target).value)" aria-label="Code QR" placeholder="CTI1.tok_….cry_…"></span>
+    <span class="field"><input class="num" [value]="qr()" (input)="onQr($event)" aria-label="Code QR" placeholder="CTI1.tok_….cry_…"></span>
   </label>
+  @if (qrErr()) { <span class="hint-err">QR illisible : format attendu CTI1.tok_….cry_…</span> }
+  @if (!useMocks) {
+    <span class="muted" style="font-size:12px">Appel réel en attente de la validation du contrat PAY-02.</span>
+  }
 }
 
 <div class="amount"><span class="muted" style="font-size:13px">Montant à payer</span><span class="num">{{ flow.amountMinor() | mad }}</span></div>

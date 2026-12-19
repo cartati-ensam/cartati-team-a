@@ -76,6 +76,11 @@ Endpoints already wired (they exist today):
   - The QR format `CTI1.<token>.<cryptogram>` is a proposal. It must be agreed with the cardholder app (Team C, P6 Soufiane, MISSING CRD-06 / TOK-01).
   - Where the token is resolved to a card (acquirer, switch or fraud-service · token) is to be decided by Team B.
   - A wallet payment does not ask for an OTP: the cryptogram already authenticates the cardholder.
+  - **Status A-06 (simulated terminal):** the terminal reads `CTI1.<token>.<cryptogram>` via the
+    « Simuler le scan » button or manual paste, validates it and sends it through
+    `PaymentApi.payWallet`. In mock mode the token payment is `AUTORISEE`. The HTTP client still
+    throws `PAY-02`: the real call stays blocked until the contract is validated/tagged
+    (no `contracts-v1.0` tag exists in this workspace).
 
 ### MER-01 — GET /api/merchants/me
 
