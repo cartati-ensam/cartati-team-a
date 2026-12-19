@@ -97,6 +97,7 @@ export class PaymentFlowService {
     if (this.sending()) {
       return;
     }
+    this.method.set('qr');
     this.maskedPan.set('Portefeuille mobile');
     this.run(this.api.payWallet({
       idempotencyKey: this.idempotencyKey,
@@ -225,7 +226,8 @@ export class PaymentFlowService {
 
   private applyResponse(res: PaymentResponse): void {
     this.response.set(res);
-    if (res.maskedPan) {
+    // A wallet payment carries a token, not a card: keep the "Portefeuille mobile" label.
+    if (res.maskedPan && this.method() !== 'qr') {
       this.maskedPan.set(res.maskedPan);
     }
     if (res.status === 'OTP_REQUIRED') {

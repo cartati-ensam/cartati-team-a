@@ -7,6 +7,20 @@ import { PaymentFlowService } from '../payment-flow.service';
 
 const TEST_CARD = { name: 'Salma Alaoui', pan: '4970101201561234', expiry: '12/29', cvv: '123' };
 
+/** Code affiché par la banque de démonstration (PAY-02). */
+export const DEMO_WALLET_QR = 'CTI1.tok_7Q2F.cry_93ab41';
+
+export interface WalletQr {
+  token: string;
+  cryptogram: string;
+}
+
+/** Lit le QR du portefeuille : `CTI1.<token>.<cryptogram>`, jamais un PAN. */
+export function parseWalletQr(raw: string): WalletQr | null {
+  const match = /^CTI1\.tok_(\w+)\.cry_(\w+)$/.exec(raw.trim());
+  return match ? { token: match[1], cryptogram: match[2] } : null;
+}
+
 export function luhnValid(pan: string): boolean {
   if (!/^\d{13,19}$/.test(pan)) {
     return false;
@@ -57,14 +71,17 @@ export class TerminalFormComponent implements OnInit, OnDestroy {
   protected readonly useMocks = environment.useMocks;
   protected readonly tab = signal<'card' | 'qr'>('card');
   protected readonly cvv = signal('');
-  protected readonly qr = signal(environment.useMocks ? 'CTI1.tok_7Q2F.cry_93ab41' : '');
+  protected readonly qr = signal('');
+  protected readonly scanned = signal<WalletQr | null>(null);
 
   protected readonly panSpaced = computed(() => this.card.pan().replace(/(.{4})(?=.)/g, '$1 '));
   protected readonly panErr = computed(() => this.card.pan().length === 16 && !luhnValid(this.card.pan()));
   protected readonly expErr = computed(() => this.card.expiry().length === 5 && expired(this.card.expiry()));
   protected readonly cardOk = computed(() =>
     luhnValid(this.card.pan()) && this.card.expiry().length === 5 && !this.expErr() && this.cvv().length === 3 && this.card.name().trim().length > 1);
-  protected readonly canPay = computed(() => !this.flow.sending() && (this.tab() === 'qr' ? this.qr().trim().length > 8 : this.cardOk()));
+  protected readonly qrParsed = computed(() => parseWalletQr(this.qr()));
+  protected readonly qrErr = computed(() => this.qr().trim().length > 0 && this.qrParsed() === null);
+  protected readonly canPay = computed(() => !this.flow.sending() && (this.tab() === 'qr' ? this.qrParsed() !== null : this.cardOk()));
 
   ngOnInit(): void {
     this.tab.set(this.mode());
@@ -83,6 +100,19 @@ export class TerminalFormComponent implements OnInit, OnDestroy {
 
   protected switchTab(tab: 'card' | 'qr'): void {
     void this.router.navigate([tab === 'card' ? '/paiement/carte' : '/paiement/qr']);
+  }
+
+  /** Bouton « scanner » du terminal simulé : dépose le code du portefeuille de démo dans le flux. */
+  protected simulateScan(): void {
+    this.qr.set(DEMO_WALLET_QR);
+    this.scanned.set(parseWalletQr(DEMO_WALLET_QR));
+    this.flow.error.set(null);
+  }
+
+  protected onQr(e: Event): void {
+    const value = (e.target as HTMLInputElement).value;
+    this.qr.set(value);
+    this.scanned.set(parseWalletQr(value));
   }
 
   protected onName(e: Event): void {
@@ -126,7 +156,10 @@ export class TerminalFormComponent implements OnInit, OnDestroy {
       return;
     }
     if (this.tab() === 'qr') {
-      this.flow.payByQr(this.qr().trim());
+      const parsed = this.qrParsed();
+      if (parsed) {
+        this.flow.payByQr(`CTI1.tok_${parsed.token}.cry_${parsed.cryptogram}`);
+      }
       return;
     }
     this.flow.payByCard({ name: this.card.name(), pan: this.card.pan(), expiry: this.card.expiry(), cvv: this.cvv() });

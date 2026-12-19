@@ -156,3 +156,31 @@ describe('PaymentFlowService + A-09 result (CFL-65 payment result display)', () 
     tick();
   }));
 });
+
+describe('PaymentFlowService — A-06 paiement par token (mock, contrat en attente)', () => {
+  let flow: PaymentFlowService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', component: BlankComponent }]),
+        provideData(true)
+      ]
+    });
+    flow = TestBed.inject(PaymentFlowService);
+    flow.ensureStarted();
+  });
+
+  it('autorise le paiement par jeton sans demander d’OTP', fakeAsync(() => {
+    flow.payByQr('CTI1.tok_7Q2F.cry_93ab41');
+    tick(4500);
+
+    expect(flow.method()).toBe('qr');
+    expect(flow.status()).toBe('AUTORISEE');
+    expect(flow.step()).toBe('result');
+    expect(flow.response()?.authorizationCode).toBeTruthy();
+    expect(flow.otpAttemptsLeft()).toBe(3);
+    expect(flow.maskedPan()).toBe('Portefeuille mobile');
+    discardPeriodicTasks();
+  }));
+});
