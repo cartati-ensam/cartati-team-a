@@ -41,4 +41,10 @@ public class PaymentController {
     public PaymentResponse getById(@PathVariable UUID transactionId) {
         return paymentService.getTransaction(transactionId);
     }
+
+    @PostMapping("/{transactionId}/capture")
+    @Operation(summary = "Capture an authorized payment (AUTORISEE -> CAPTUREE)")
+    public ResponseEntity<PaymentResponse> capture(@PathVariable UUID transactionId) {
+        return ResponseEntity.ok(paymentService.captureTransaction(transactionId));
+    }
 }

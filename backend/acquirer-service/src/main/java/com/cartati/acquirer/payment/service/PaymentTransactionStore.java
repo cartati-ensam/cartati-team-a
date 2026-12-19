@@ -5,6 +5,7 @@ import com.cartati.acquirer.payment.domain.OutboxEvent;
 import com.cartati.acquirer.payment.domain.Payment;
 import com.cartati.acquirer.payment.domain.PaymentStatusHistory;
 import com.cartati.acquirer.payment.dto.CreatePaymentRequest;
+import com.cartati.acquirer.payment.exception.InvalidStatusTransitionException;
 import com.cartati.acquirer.payment.exception.PaymentNotFoundException;
 import com.cartati.acquirer.payment.repository.OutboxEventRepository;
 import com.cartati.acquirer.payment.repository.PaymentRepository;
@@ -139,6 +140,39 @@ public class PaymentTransactionStore {
                     serializeOutboxPayload(payment, previous, authorizationCode, currency, now),
                     now));
         }
+
+        return payment;
+    }
+
+    @Transactional
+    public Payment capture(UUID transactionId, Instant now) {
+        Payment payment = paymentRepository.findById(transactionId)
+                .orElseThrow(() -> new PaymentNotFoundException(transactionId));
+
+        TransactionStatus previous = payment.getStatus();
+        if (previous == TransactionStatus.CAPTUREE) {
+            return payment;
+        }
+        if (previous != TransactionStatus.AUTORISEE) {
+            throw new InvalidStatusTransitionException(
+                    "Cannot capture payment " + transactionId + " from status " + previous);
+        }
+
+        payment.capture(now);
+        payment = paymentRepository.saveAndFlush(payment);
+
+        historyRepository.save(PaymentStatusHistory.record(
+                transactionId,
+                previous,
+                TransactionStatus.CAPTUREE,
+                "Payment captured",
+                now));
+
+        outboxRepository.save(OutboxEvent.pending(
+                transactionId,
+                RabbitMqConfig.TRANSACTION_STATUS_CHANGED_ROUTING_KEY,
+                serializeOutboxPayload(payment, previous, payment.getAuthorizationCode(), Money.MAD, now),
+                now));
 
         return payment;
     }

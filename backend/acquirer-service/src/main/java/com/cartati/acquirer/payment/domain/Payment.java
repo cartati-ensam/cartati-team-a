@@ -106,6 +106,12 @@ public class Payment {
         this.updatedAt = now;
     }
 
+    public void capture(Instant now) {
+        this.status = this.status.transitionTo(TransactionStatus.CAPTUREE);
+        this.capturedAmountCents = this.amountCents;
+        this.updatedAt = now;
+    }
+
     public Money toMoney(String currencyCode) {
         return Money.ofMinor(amountCents, currencyCode);
     }
