@@ -1,11 +1,11 @@
 # Missing endpoints: merchant-web
 
-The merchant-web screens (shop, payment terminal, merchant space) need these endpoints. All MER endpoints are now implemented in acquirer-service · merchant; PAY-01, PAY-02 and USR-01 still need to be implemented or wired.
+The merchant-web screens (shop, payment terminal, merchant space) need these endpoints. All MER endpoints and PAY-01 are implemented in acquirer-service, and USR-01 in user-service; only PAY-02 is still missing.
 
 How the frontend handles them today:
 
 - **Mock mode** (`environment.useMocks = true`, the default): each one is simulated in `src/app/data/**` with realistic data and every status.
-- **HTTP mode**: MER-01 still falls back to `GET /api/merchants/{defaultMerchantId}`; MER-02 to MER-06 still throw `MissingEndpointError` and the screen shows "Endpoint manquant <id>" even though the backend endpoints exist. Those calls carry a `// TODO(MISSING-ENDPOINT: <id>)` marker until the frontend HTTP client is switched to the real URLs. PAY-01, PAY-02 and USR-01 remain genuinely missing.
+- **HTTP mode**: every MER endpoint and PAY-01 are wired (CFL-107, CFL-111). The merchant space loads the merchant of the logged-in user (MER-01) before any page opens (`merchantLoadedGuard`). Only PAY-02 still throws `MissingEndpointError` (marker `// TODO(MISSING-ENDPOINT: PAY-02)`).
 
 Owners follow the current architecture (ADR-0004: 8 services):
 
@@ -17,7 +17,7 @@ All amounts are integer minor units (`amountMinor`, MAD cents). All errors are R
 
 | id | endpoint | team | service | owner | screens | backend |
 |---|---|---|---|---|---|---|
-| PAY-01 | `POST /api/acquirer/payments/{transactionId}/cancel` | A | acquirer-service · payment | P1 Hanane | A-14 | missing |
+| PAY-01 | `POST /api/acquirer/payments/{transactionId}/cancel` | A | acquirer-service · payment | P1 Hanane | A-14 | implemented |
 | PAY-02 | `POST /api/acquirer/payments` with `channel: WALLET_QR` + `qrPayload` | A (+ B) | acquirer-service · payment (+ fraud-service · token) | P1 Hanane (+ P4 Safia) | A-06 | missing |
 | MER-01 | `GET /api/merchants/me` | A | acquirer-service · merchant | P2 Mohamed | A-10, A-11, A-12, A-15, A-16 | implemented |
 | MER-02 | `GET /api/merchants/{merchantId}/transactions` | A | acquirer-service · merchant | P2 Mohamed | A-11 | implemented |
@@ -25,15 +25,15 @@ All amounts are integer minor units (`amountMinor`, MAD cents). All errors are R
 | MER-04 | `POST /api/merchants/transactions/{transactionId}/refund` | A | acquirer-service · merchant | P2 Mohamed | A-13 | implemented |
 | MER-05 | `GET /api/merchants/{merchantId}/statements?date=YYYY-MM-DD` | A | acquirer-service · merchant | P2 Mohamed | A-15 | implemented |
 | MER-06 | `GET /api/merchants/{merchantId}/dashboard` | A | acquirer-service · merchant | P2 Mohamed | A-10 | implemented |
-| USR-01 | role `MERCHANT` in `POST /api/users` and the JWT | platform | user-service | P7 Mouad | S-01, A-10 to A-16 | missing |
+| USR-01 | role `MERCHANT` in `POST /api/users` and the JWT | platform | user-service | P7 Mouad | S-01, A-10 to A-16 | implemented |
 
 Endpoints already wired (they exist today):
 
 - `POST /api/auth/login`, `POST /api/auth/change-password`, `GET /api/users/me` (user-service)
-- `POST /api/acquirer/payments`, `GET /api/acquirer/payments/{transactionId}` (acquirer-service · payment, through P1 Hanane's `AcquirerPaymentService`)
-- `GET /api/merchants/{merchantId}` (temporary frontend fallback; MER-01 replaces it)
+- `POST /api/acquirer/payments`, `GET /api/acquirer/payments/{transactionId}` and `POST /api/acquirer/payments/{transactionId}/cancel` (acquirer-service · payment, through P1 Hanane's `AcquirerPaymentService`)
 - `GET /api/merchants/{merchantId}/terminals`
-- `GET /api/merchants/me`, `GET /api/merchants/{merchantId}/transactions`, `GET /api/merchants/{merchantId}/transactions/{transactionId}`, `POST /api/merchants/transactions/{transactionId}/refund`, `GET /api/merchants/{merchantId}/statements` and `GET /api/merchants/{merchantId}/dashboard` (acquirer-service · merchant). The frontend HTTP client still has to be switched from its mocks/`MissingEndpointError` calls; no frontend file was changed with the backend implementation.
+- `GET /api/merchants/me`, `GET /api/merchants/{merchantId}/statements?date=` and `GET /api/merchants/{merchantId}/dashboard` (acquirer-service · merchant, CFL-111). The statement's line types `PAYMENT`/`REFUND` are shown as « Paiement »/« Remboursement ».
+- `GET /api/merchants/{merchantId}/transactions`, `GET /api/merchants/{merchantId}/transactions/{transactionId}` and `POST /api/merchants/transactions/{transactionId}/refund` (acquirer-service · merchant, CFL-107). After a refund the screen reads the transaction again (MER-03); a refund answered `REFUSEE` is shown as an error with its reason.
 
 ---
 
@@ -55,6 +55,7 @@ Endpoints already wired (they exist today):
   - Idempotent: cancelling an already `ANNULEE` payment returns the same 200.
   - Needs a reversal towards the switch (`POST /api/switch/authorizations/{transactionId}/reversal`) so the issuer releases the hold.
   - Publishes `transaction.status.changed`.
+  - **Status: implemented** in acquirer-service · payment (`PaymentController`), wired in the frontend (CFL-107). The `403` ownership check listed above is not done by the backend yet.
 
 ### PAY-02 — POST /api/acquirer/payments (channel WALLET_QR)
 
@@ -220,7 +221,7 @@ Endpoints already wired (they exist today):
 - **Response:** `LoginResponse.role` and the JWT carry `MERCHANT`.
 - **Notes:**
   - The merchant is then linked to its user through `MerchantResponse.ownerUserId` (used by MER-01).
-  - Until USR-01 exists, a real login lands on `/403` for the merchant space; mock mode logs in as MERCHANT.
+  - **Status: implemented** in user-service (`Role.MERCHANT`, created by an ADMIN), and the gateway lets `MERCHANT` through on `/api/merchants/**` and `/api/terminals/**`.
 
 ---
 

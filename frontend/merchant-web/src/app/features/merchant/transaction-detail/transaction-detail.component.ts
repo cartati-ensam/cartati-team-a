@@ -108,7 +108,7 @@ export class TransactionDetailComponent implements OnInit {
       return;
     }
     this.busy.set(true);
-    this.api.refund({ refundId: this.refundId, transactionId: t.transactionId, amountMinor: this.amountMinor(), currency: 'MAD' }).subscribe({
+    this.api.refund(this.ctx.id(), { refundId: this.refundId, transactionId: t.transactionId, amountMinor: this.amountMinor(), currency: 'MAD' }).subscribe({
       next: (updated) => {
         this.busy.set(false);
         this.tx.set(updated);

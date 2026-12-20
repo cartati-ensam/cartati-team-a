@@ -16,4 +16,9 @@ export class AcquirerPaymentService {
   getStatus(transactionId: string): Observable<PaymentResponse> {
     return this.http.get<PaymentResponse>(`${this.baseUrl}/${encodeURIComponent(transactionId)}`);
   }
+
+  /** PAY-01: cancel before capture (AUTORISEE -> ANNULEE), the cardholder's hold is released. */
+  cancel(transactionId: string): Observable<PaymentResponse> {
+    return this.http.post<PaymentResponse>(`${this.baseUrl}/${encodeURIComponent(transactionId)}/cancel`, null);
+  }
 }

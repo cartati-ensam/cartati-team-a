@@ -67,4 +67,20 @@ describe('AcquirerPaymentService', () => {
       respondedAt: '2026-12-12T21:00:00Z'
     });
   });
+
+  it('cancels a payment before capture through the gateway', () => {
+    service.cancel('tx-777').subscribe((res) => {
+      expect(res.status).toBe('ANNULEE');
+    });
+
+    const req = httpMock.expectOne('http://localhost:8080/api/acquirer/payments/tx-777/cancel');
+    expect(req.request.method).toBe('POST');
+    req.flush({
+      transactionId: 'tx-777',
+      status: 'ANNULEE',
+      amountMinor: 10000,
+      currency: 'MAD',
+      respondedAt: '2026-12-12T21:00:00Z'
+    });
+  });
 });
