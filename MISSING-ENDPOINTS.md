@@ -1,11 +1,11 @@
 # Missing endpoints: merchant-web
 
-The merchant-web screens (shop, payment terminal, merchant space) need these endpoints. All MER endpoints are implemented in acquirer-service · merchant, and USR-01 in user-service; PAY-01 still has to be wired and PAY-02 implemented.
+The merchant-web screens (shop, payment terminal, merchant space) need these endpoints. All MER endpoints and PAY-01 are implemented in acquirer-service, and USR-01 in user-service; only PAY-02 is still missing.
 
 How the frontend handles them today:
 
 - **Mock mode** (`environment.useMocks = true`, the default): each one is simulated in `src/app/data/**` with realistic data and every status.
-- **HTTP mode**: MER-01, MER-05 and MER-06 are wired (CFL-111). The merchant space loads the merchant of the logged-in user (MER-01) before any page opens (`merchantLoadedGuard`). MER-02 to MER-04 and PAY-01 still throw `MissingEndpointError` and carry a `// TODO(MISSING-ENDPOINT: <id>)` marker, although their backend endpoints exist. PAY-02 is genuinely missing.
+- **HTTP mode**: every MER endpoint and PAY-01 are wired (CFL-107, CFL-111). The merchant space loads the merchant of the logged-in user (MER-01) before any page opens (`merchantLoadedGuard`). Only PAY-02 still throws `MissingEndpointError` (marker `// TODO(MISSING-ENDPOINT: PAY-02)`).
 
 Owners follow the current architecture (ADR-0004: 8 services):
 
@@ -17,7 +17,7 @@ All amounts are integer minor units (`amountMinor`, MAD cents). All errors are R
 
 | id | endpoint | team | service | owner | screens | backend |
 |---|---|---|---|---|---|---|
-| PAY-01 | `POST /api/acquirer/payments/{transactionId}/cancel` | A | acquirer-service · payment | P1 Hanane | A-14 | missing |
+| PAY-01 | `POST /api/acquirer/payments/{transactionId}/cancel` | A | acquirer-service · payment | P1 Hanane | A-14 | implemented |
 | PAY-02 | `POST /api/acquirer/payments` with `channel: WALLET_QR` + `qrPayload` | A (+ B) | acquirer-service · payment (+ fraud-service · token) | P1 Hanane (+ P4 Safia) | A-06 | missing |
 | MER-01 | `GET /api/merchants/me` | A | acquirer-service · merchant | P2 Mohamed | A-10, A-11, A-12, A-15, A-16 | implemented |
 | MER-02 | `GET /api/merchants/{merchantId}/transactions` | A | acquirer-service · merchant | P2 Mohamed | A-11 | implemented |
@@ -30,10 +30,10 @@ All amounts are integer minor units (`amountMinor`, MAD cents). All errors are R
 Endpoints already wired (they exist today):
 
 - `POST /api/auth/login`, `POST /api/auth/change-password`, `GET /api/users/me` (user-service)
-- `POST /api/acquirer/payments`, `GET /api/acquirer/payments/{transactionId}` (acquirer-service · payment, through P1 Hanane's `AcquirerPaymentService`)
+- `POST /api/acquirer/payments`, `GET /api/acquirer/payments/{transactionId}` and `POST /api/acquirer/payments/{transactionId}/cancel` (acquirer-service · payment, through P1 Hanane's `AcquirerPaymentService`)
 - `GET /api/merchants/{merchantId}/terminals`
 - `GET /api/merchants/me`, `GET /api/merchants/{merchantId}/statements?date=` and `GET /api/merchants/{merchantId}/dashboard` (acquirer-service · merchant, CFL-111). The statement's line types `PAYMENT`/`REFUND` are shown as « Paiement »/« Remboursement ».
-- Implemented in the backend but not wired yet: `GET /api/merchants/{merchantId}/transactions`, `GET /api/merchants/{merchantId}/transactions/{transactionId}`, `POST /api/merchants/transactions/{transactionId}/refund` and `POST /api/acquirer/payments/{transactionId}/cancel`.
+- `GET /api/merchants/{merchantId}/transactions`, `GET /api/merchants/{merchantId}/transactions/{transactionId}` and `POST /api/merchants/transactions/{transactionId}/refund` (acquirer-service · merchant, CFL-107). After a refund the screen reads the transaction again (MER-03); a refund answered `REFUSEE` is shown as an error with its reason.
 
 ---
 
@@ -55,6 +55,7 @@ Endpoints already wired (they exist today):
   - Idempotent: cancelling an already `ANNULEE` payment returns the same 200.
   - Needs a reversal towards the switch (`POST /api/switch/authorizations/{transactionId}/reversal`) so the issuer releases the hold.
   - Publishes `transaction.status.changed`.
+  - **Status: implemented** in acquirer-service · payment (`PaymentController`), wired in the frontend (CFL-107). The `403` ownership check listed above is not done by the backend yet.
 
 ### PAY-02 — POST /api/acquirer/payments (channel WALLET_QR)
 

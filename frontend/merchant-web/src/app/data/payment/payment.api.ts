@@ -38,8 +38,7 @@ export class HttpPaymentApi extends PaymentApi {
   }
 
   cancel(transactionId: string): Observable<PaymentResponse> {
-    // TODO(MISSING-ENDPOINT: PAY-01) cancel before capture does not exist in acquirer-service yet.
-    return missingEndpoint('PAY-01', `POST /api/acquirer/payments/${transactionId}/cancel`);
+    return this.acquirer.cancel(transactionId);
   }
 }
 

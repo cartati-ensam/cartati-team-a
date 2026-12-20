@@ -1,6 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, map, switchMap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { txReference } from '../../core/format';
 import {
@@ -17,7 +17,6 @@ import {
 } from '../../core/models/merchant.model';
 import { TransactionStatus } from '../../core/models/payment.model';
 import { ALL_STATUSES } from '../../core/models/status';
-import { missingEndpoint } from '../missing-endpoint';
 import { mockDelay, mockError } from '../mock-delay';
 import { MockStore } from '../mock-store';
 
@@ -30,7 +29,7 @@ export abstract class MerchantApi {
   abstract transactions(merchantId: string, query: TransactionQuery): Observable<Page<MerchantTransaction>>;
   abstract transaction(merchantId: string, transactionId: string): Observable<MerchantTransactionDetail>;
   /** Full or partial refund. The merchant module is the only owner of refunds (it calls switch /refunds). */
-  abstract refund(request: RefundRequest): Observable<MerchantTransactionDetail>;
+  abstract refund(merchantId: string, request: RefundRequest): Observable<MerchantTransactionDetail>;
   abstract statement(merchantId: string, date: string): Observable<DailyStatement>;
 }
 
@@ -54,19 +53,37 @@ export class HttpMerchantApi extends MerchantApi {
     return this.http.get<MerchantDashboard>(`${this.base}/merchants/${merchantId}/dashboard`);
   }
 
-  transactions(merchantId: string, _query: TransactionQuery): Observable<Page<MerchantTransaction>> {
-    // TODO(MISSING-ENDPOINT: MER-02)
-    return missingEndpoint('MER-02', `GET /api/merchants/${merchantId}/transactions`);
+  /** MER-02: filters left empty are not sent. */
+  transactions(merchantId: string, query: TransactionQuery): Observable<Page<MerchantTransaction>> {
+    let params = new HttpParams().set('page', query.page).set('size', query.size);
+    for (const key of ['status', 'q', 'from', 'to', 'minMinor', 'maxMinor'] as const) {
+      const value = query[key];
+      if (value !== undefined && value !== '') {
+        params = params.set(key, value);
+      }
+    }
+    return this.http.get<Page<MerchantTransaction>>(`${this.base}/merchants/${merchantId}/transactions`, { params });
   }
 
+  /** MER-03: one transaction with its timeline and refunds. */
   transaction(merchantId: string, transactionId: string): Observable<MerchantTransactionDetail> {
-    // TODO(MISSING-ENDPOINT: MER-03)
-    return missingEndpoint('MER-03', `GET /api/merchants/${merchantId}/transactions/${transactionId}`);
+    return this.http.get<MerchantTransactionDetail>(`${this.base}/merchants/${merchantId}/transactions/${transactionId}`);
   }
 
-  refund(request: RefundRequest): Observable<MerchantTransactionDetail> {
-    // TODO(MISSING-ENDPOINT: MER-04)
-    return missingEndpoint('MER-04', `POST /api/merchants/transactions/${request.transactionId}/refund`);
+  /**
+   * MER-04 answers with the refund only: a refund refused by the bank comes back as 200 + REFUSEE and is shown
+   * as an error; otherwise the transaction is read again (MER-03) for the new refundedMinor, refund line and timeline.
+   */
+  refund(merchantId: string, request: RefundRequest): Observable<MerchantTransactionDetail> {
+    return this.http
+      .post<RefundResult>(`${this.base}/merchants/transactions/${request.transactionId}/refund`, request)
+      .pipe(
+        switchMap((r) =>
+          r.status === 'REFUSEE'
+            ? throwError(() => refusedRefund(r.refusalCode))
+            : this.transaction(merchantId, request.transactionId)
+        )
+      );
   }
 
   /** MER-05: the backend sends type PAYMENT / REFUND, the screen and the CSV show it in French. */
@@ -75,6 +92,18 @@ export class HttpMerchantApi extends MerchantApi {
       .get<DailyStatement>(`${this.base}/merchants/${merchantId}/statements`, { params: { date } })
       .pipe(map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, type: statementType(l.type) })) })));
   }
+}
+
+/** MER-04 response (MerchantRefundResponse), only what the client reads. */
+interface RefundResult {
+  status: string;
+  refusalCode?: string | null;
+}
+
+/** Same shape as an HTTP error, so errorMessage() shows it like the others. */
+function refusedRefund(refusalCode?: string | null) {
+  const detail = `Remboursement refusé par la banque${refusalCode ? ` (${refusalCode})` : ''}.`;
+  return { status: 200, error: { detail } };
 }
 
 const STATEMENT_TYPES: Record<string, StatementLine['type']> = { PAYMENT: 'Paiement', REFUND: 'Remboursement' };
@@ -158,7 +187,7 @@ export class MockMerchantApi extends MerchantApi {
     return tx ? mockDelay(tx) : mockError(404, 'NOT_FOUND', 'Transaction introuvable.');
   }
 
-  refund(request: RefundRequest): Observable<MerchantTransactionDetail> {
+  refund(_merchantId: string, request: RefundRequest): Observable<MerchantTransactionDetail> {
     const tx = this.store.find(request.transactionId);
     if (!tx) {
       return mockError(404, 'NOT_FOUND', 'Transaction introuvable.');
