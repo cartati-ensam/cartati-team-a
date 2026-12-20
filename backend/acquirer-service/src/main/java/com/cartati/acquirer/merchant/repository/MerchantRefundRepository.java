@@ -5,7 +5,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 public interface MerchantRefundRepository extends JpaRepository<MerchantRefund, UUID> {
@@ -17,4 +19,10 @@ public interface MerchantRefundRepository extends JpaRepository<MerchantRefund, 
             """)
     long sumAmountByTransactionIdAndStatusIn(@Param("transactionId") UUID transactionId,
                                              @Param("statuses") Collection<String> statuses);
+
+    List<MerchantRefund> findByTransactionIdAndStatusInOrderByCreatedAtAsc(
+            UUID transactionId, Collection<String> statuses);
+
+    List<MerchantRefund> findByMerchantIdAndStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtAsc(
+            String merchantId, String status, Instant from, Instant to);
 }

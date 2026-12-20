@@ -3,6 +3,7 @@ package com.cartati.acquirer.merchant;
 import com.cartati.acquirer.merchant.config.MerchantMessagingConfig;
 import com.cartati.acquirer.merchant.dto.TransactionStatusChangedEvent;
 import com.cartati.acquirer.merchant.repository.MerchantTransactionRepository;
+import com.cartati.acquirer.merchant.repository.MerchantTransactionStatusEventRepository;
 import com.cartati.acquirer.merchant.repository.ProcessedEventRepository;
 import com.cartati.common.status.TransactionStatus;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -76,6 +77,8 @@ class MerchantTransactionIntegrationTest {
     Queue merchantTransactionStatusQueue;
     @Autowired
     MerchantTransactionRepository transactionRepository;
+    @Autowired
+    MerchantTransactionStatusEventRepository statusEventRepository;
     @Autowired
     ProcessedEventRepository processedEventRepository;
 
@@ -157,6 +160,10 @@ class MerchantTransactionIntegrationTest {
 
         assertThat(transactionRepository.count()).isEqualTo(1L);
         assertThat(processedEventRepository.count()).isEqualTo(3L);
+        // The duplicate old event is ignored, so only the two accepted status changes are stored.
+        assertThat(statusEventRepository.findByTransactionIdOrderBySequenceAsc(txId)).hasSize(2)
+                .extracting("status")
+                .containsExactly(TransactionStatus.EN_ATTENTE, TransactionStatus.AUTORISEE);
     }
 
     @Test

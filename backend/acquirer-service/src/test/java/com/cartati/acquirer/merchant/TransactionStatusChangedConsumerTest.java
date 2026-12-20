@@ -2,9 +2,11 @@ package com.cartati.acquirer.merchant;
 
 import com.cartati.acquirer.merchant.domain.MerchantTransaction;
 import com.cartati.acquirer.merchant.domain.MerchantTransactionChannel;
+import com.cartati.acquirer.merchant.domain.MerchantTransactionStatusEvent;
 import com.cartati.acquirer.merchant.dto.TransactionStatusChangedEvent;
 import com.cartati.acquirer.merchant.messaging.TransactionStatusChangedConsumer;
 import com.cartati.acquirer.merchant.repository.MerchantTransactionRepository;
+import com.cartati.acquirer.merchant.repository.MerchantTransactionStatusEventRepository;
 import com.cartati.acquirer.merchant.repository.ProcessedEventRepository;
 import com.cartati.acquirer.merchant.repository.TerminalRepository;
 import com.cartati.common.status.TransactionStatus;
@@ -30,6 +32,8 @@ class TransactionStatusChangedConsumerTest {
 
     @Mock
     private MerchantTransactionRepository transactions;
+    @Mock
+    private MerchantTransactionStatusEventRepository statusEvents;
     @Mock
     private ProcessedEventRepository processedEvents;
     @Mock
@@ -58,6 +62,14 @@ class TransactionStatusChangedConsumerTest {
         assertThat(projection.getSequence()).isZero();
         assertThat(projection.getChannel()).isEqualTo(MerchantTransactionChannel.ECOMMERCE);
         assertThat(projection.getMaskedPan()).isEqualTo("497010******1234");
+
+        ArgumentCaptor<MerchantTransactionStatusEvent> savedEvent =
+                ArgumentCaptor.forClass(MerchantTransactionStatusEvent.class);
+        verify(statusEvents).save(savedEvent.capture());
+        assertThat(savedEvent.getValue().getTransactionId()).isEqualTo(txId);
+        assertThat(savedEvent.getValue().getMerchantId()).isEqualTo("M-001");
+        assertThat(savedEvent.getValue().getStatus()).isEqualTo(TransactionStatus.EN_ATTENTE);
+        assertThat(savedEvent.getValue().getOccurredAt()).isEqualTo(at);
     }
 
     @Test
@@ -69,6 +81,7 @@ class TransactionStatusChangedConsumerTest {
 
         verify(transactions, never()).findById(any());
         verify(transactions, never()).save(any());
+        verify(statusEvents, never()).save(any());
     }
 
     @Test
@@ -83,6 +96,7 @@ class TransactionStatusChangedConsumerTest {
                 TransactionStatus.AUTORISEE, Instant.now()));
 
         verify(transactions, never()).save(any());
+        verify(statusEvents, never()).save(any());
         verify(transactions).findById(txId);
     }
 

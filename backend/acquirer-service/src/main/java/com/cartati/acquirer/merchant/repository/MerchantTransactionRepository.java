@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,4 +19,11 @@ public interface MerchantTransactionRepository
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from MerchantTransaction t where t.transactionId = :id")
     Optional<MerchantTransaction> findByIdForUpdate(@Param("id") UUID id);
+
+    Optional<MerchantTransaction> findByTransactionIdAndMerchantId(UUID transactionId, String merchantId);
+
+    List<MerchantTransaction> findByMerchantIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtAsc(
+            String merchantId, Instant from, Instant to);
+
+    List<MerchantTransaction> findTop10ByMerchantIdOrderByCreatedAtDesc(String merchantId);
 }

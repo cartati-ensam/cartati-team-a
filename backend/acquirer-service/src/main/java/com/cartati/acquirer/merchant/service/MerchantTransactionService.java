@@ -91,7 +91,7 @@ public class MerchantTransactionService {
                 page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());
     }
 
-    private static MerchantTransactionResponse toResponse(MerchantTransaction transaction) {
+    public static MerchantTransactionResponse toResponse(MerchantTransaction transaction) {
         return new MerchantTransactionResponse(
                 transaction.getTransactionId(),
                 transaction.getReference(),
