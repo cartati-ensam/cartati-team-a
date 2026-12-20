@@ -1,5 +1,6 @@
 package com.cartati.acquirer.payment.service;
 
+import com.cartati.acquirer.merchant.service.MerchantService;
 import com.cartati.acquirer.payment.client.SwitchAuthorizationRequest;
 import com.cartati.acquirer.payment.client.SwitchAuthorizationResponse;
 import com.cartati.acquirer.payment.client.SwitchClient;
@@ -7,6 +8,8 @@ import com.cartati.acquirer.payment.domain.Payment;
 import com.cartati.acquirer.payment.dto.CreatePaymentRequest;
 import com.cartati.acquirer.payment.dto.PaymentResponse;
 import com.cartati.acquirer.payment.exception.IdempotencyConflictException;
+import com.cartati.acquirer.payment.exception.PaymentForbiddenException;
+import com.cartati.acquirer.payment.exception.PaymentUnauthenticatedException;
 import com.cartati.common.card.PanMasking;
 import com.cartati.common.logging.TransactionMdc;
 import com.cartati.common.money.Money;
@@ -31,10 +34,15 @@ public class PaymentService {
 
     private final PaymentTransactionStore store;
     private final SwitchClient switchClient;
+    private final MerchantService merchantService;
 
-    public PaymentService(PaymentTransactionStore store, SwitchClient switchClient) {
+    public PaymentService(
+            PaymentTransactionStore store,
+            SwitchClient switchClient,
+            MerchantService merchantService) {
         this.store = store;
         this.switchClient = switchClient;
+        this.merchantService = merchantService;
     }
 
     public PaymentResponse createTransaction(CreatePaymentRequest request) {
@@ -142,8 +150,20 @@ public class PaymentService {
         return PaymentResponse.from(captured, Money.MAD);
     }
 
-    public PaymentResponse cancelTransaction(UUID transactionId) {
+    public PaymentResponse cancelTransaction(UUID transactionId, UUID callerUserId) {
         TransactionMdc.set(transactionId);
+        if (callerUserId == null) {
+            throw new PaymentUnauthenticatedException("X-User-Id is required");
+        }
+        Payment existing = store.getById(transactionId);
+        UUID callerMerchantId = merchantService.findMerchantIdByOwnerUserId(callerUserId)
+                .orElseThrow(() -> new PaymentForbiddenException(
+                        "No merchant linked to user " + callerUserId));
+        if (!callerMerchantId.equals(existing.getMerchantId())) {
+            throw new PaymentForbiddenException(
+                    "Payment " + transactionId + " does not belong to merchant " + callerMerchantId);
+        }
+
         Payment cancelled = store.cancel(transactionId, Instant.now());
         switchClient.reverse(transactionId);
         Money amount = cancelled.toMoney(Money.MAD);

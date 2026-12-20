@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -60,6 +61,14 @@ public class MerchantService {
         return merchantRepository.findByOwnerUserId(userId)
                 .map(merchantMapper::toResponse)
                 .orElseThrow(() -> new NotFoundException("No merchant linked to user " + userId));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<UUID> findMerchantIdByOwnerUserId(UUID userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        return merchantRepository.findByOwnerUserId(userId).map(Merchant::getId);
     }
 
     @Transactional
