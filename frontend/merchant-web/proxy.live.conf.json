@@ -1,0 +1,8 @@
+{
+  "/api/acquirer": {
+    "target": "http://localhost:18082",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "warn"
+  }
+}
