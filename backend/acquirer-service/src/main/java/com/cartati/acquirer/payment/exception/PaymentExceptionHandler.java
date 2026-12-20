@@ -38,6 +38,18 @@ public class PaymentExceptionHandler {
                 .withTransactionId(TransactionMdc.current()));
     }
 
+    @ExceptionHandler(PaymentUnauthenticatedException.class)
+    ResponseEntity<ProblemDetail> handleUnauthenticated(PaymentUnauthenticatedException ex) {
+        return toResponse(Problem.of(ErrorCode.UNAUTHENTICATED, ex.getMessage())
+                .withTransactionId(TransactionMdc.current()));
+    }
+
+    @ExceptionHandler(PaymentForbiddenException.class)
+    ResponseEntity<ProblemDetail> handleForbidden(PaymentForbiddenException ex) {
+        return toResponse(Problem.of(ErrorCode.FORBIDDEN, ex.getMessage())
+                .withTransactionId(TransactionMdc.current()));
+    }
+
     @ExceptionHandler(IdempotencyConflictException.class)
     ResponseEntity<ProblemDetail> handleIdempotencyConflict(IdempotencyConflictException ex) {
         return toResponse(Problem.of(ErrorCode.IDEMPOTENCY_CONFLICT, ex.getMessage())

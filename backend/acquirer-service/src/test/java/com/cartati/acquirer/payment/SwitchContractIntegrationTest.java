@@ -17,6 +17,9 @@ import com.cartati.acquirer.payment.service.PendingPaymentPoller;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
+import com.cartati.acquirer.merchant.domain.Merchant;
+import com.cartati.acquirer.merchant.domain.MerchantStatus;
+import com.cartati.acquirer.merchant.repository.MerchantRepository;
 import com.cartati.acquirer.payment.domain.Payment;
 import com.cartati.acquirer.payment.repository.OutboxEventRepository;
 import com.cartati.acquirer.payment.repository.PaymentRepository;
@@ -88,6 +91,9 @@ class SwitchContractIntegrationTest {
 
     @Autowired
     OutboxEventRepository outboxRepository;
+
+    @Autowired
+    MerchantRepository merchantRepository;
 
     @Autowired
     PendingPaymentPoller pendingPaymentPoller;
@@ -769,8 +775,20 @@ class SwitchContractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_STATUS_TRANSITION"));
     }
 
+    private Merchant createMerchantWithOwner(UUID ownerUserId) {
+        Merchant merchant = new Merchant();
+        merchant.setName("Shop-" + ownerUserId.toString().substring(0, 8));
+        merchant.setLegalId("RC-" + UUID.randomUUID().toString().substring(0, 8));
+        merchant.setStatus(MerchantStatus.ACTIVE);
+        merchant.setOwnerUserId(ownerUserId);
+        return merchantRepository.saveAndFlush(merchant);
+    }
+
     @Test
     void cancelsAuthorizedPaymentBeforeCapturePublishesOutboxAndCallsSwitchReversal() throws Exception {
+        UUID ownerUserId = UUID.randomUUID();
+        Merchant merchant = createMerchantWithOwner(ownerUserId);
+
         switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
                 .willReturn(aResponse()
                         .withStatus(200)
@@ -788,14 +806,14 @@ class SwitchContractIntegrationTest {
         String body = """
                 {
                   "idempotencyKey": "idem-%s",
-                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "merchantId": "%s",
                   "amountMinor": 5200,
                   "currency": "MAD",
                   "pan": "4970101234561234",
                   "expiry": "09/28",
                   "cvv": "123"
                 }
-                """.formatted(UUID.randomUUID());
+                """.formatted(UUID.randomUUID(), merchant.getId());
 
         MvcResult created = mockMvc.perform(post("/api/acquirer/payments")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -819,7 +837,8 @@ class SwitchContractIntegrationTest {
                                 }
                                 """.formatted(txId))));
 
-        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel"))
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel")
+                        .header("X-User-Id", ownerUserId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.transactionId").value(txId.toString()))
                 .andExpect(jsonPath("$.status").value("ANNULEE"))
@@ -837,7 +856,8 @@ class SwitchContractIntegrationTest {
                 });
 
         // Idempotent second cancel returns 200 ANNULEE
-        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel"))
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel")
+                        .header("X-User-Id", ownerUserId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ANNULEE"));
 
@@ -846,6 +866,9 @@ class SwitchContractIntegrationTest {
 
     @Test
     void cancelRefusedWhenPaymentAlreadyCaptured() throws Exception {
+        UUID ownerUserId = UUID.randomUUID();
+        Merchant merchant = createMerchantWithOwner(ownerUserId);
+
         switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
                 .willReturn(aResponse()
                         .withStatus(200)
@@ -863,14 +886,14 @@ class SwitchContractIntegrationTest {
         String body = """
                 {
                   "idempotencyKey": "idem-%s",
-                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "merchantId": "%s",
                   "amountMinor": 7100,
                   "currency": "MAD",
                   "pan": "4970101234561234",
                   "expiry": "09/28",
                   "cvv": "123"
                 }
-                """.formatted(UUID.randomUUID());
+                """.formatted(UUID.randomUUID(), merchant.getId());
 
         MvcResult created = mockMvc.perform(post("/api/acquirer/payments")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -886,8 +909,64 @@ class SwitchContractIntegrationTest {
         payment.applySwitchDecision(TransactionStatus.CAPTUREE, null, null, java.time.Instant.now());
         paymentRepository.saveAndFlush(payment);
 
-        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel"))
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel")
+                        .header("X-User-Id", ownerUserId.toString()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_STATUS_TRANSITION"));
+    }
+
+    @Test
+    void cancelReturns403WhenCallerIsNotMerchantOwner() throws Exception {
+        UUID ownerUserId = UUID.randomUUID();
+        Merchant merchant = createMerchantWithOwner(ownerUserId);
+
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "AUTORISEE",
+                                  "authorizationCode": "AUTH403",
+                                  "respondedAt": "2026-12-20T21:00:00Z"
+                                }
+                                """)));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "%s",
+                  "amountMinor": 3300,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "09/28",
+                  "cvv": "123"
+                }
+                """.formatted(UUID.randomUUID(), merchant.getId());
+
+        MvcResult created = mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        UUID txId = UUID.fromString(objectMapper.readTree(created.getResponse().getContentAsString())
+                .get("transactionId").asText());
+
+        // Another user (not the merchant owner) -> 403 FORBIDDEN
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel")
+                        .header("X-User-Id", UUID.randomUUID().toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        // Missing X-User-Id -> 401 UNAUTHENTICATED
+        mockMvc.perform(post("/api/acquirer/payments/" + txId + "/cancel"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        assertThat(paymentRepository.findById(txId).orElseThrow().getStatus())
+                .isEqualTo(TransactionStatus.AUTORISEE);
     }
 }

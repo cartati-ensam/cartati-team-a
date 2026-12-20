@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -50,7 +51,9 @@ public class PaymentController {
 
     @PostMapping("/{transactionId}/cancel")
     @Operation(summary = "Cancel a payment before capture (void -> ANNULEE)")
-    public ResponseEntity<PaymentResponse> cancel(@PathVariable UUID transactionId) {
-        return ResponseEntity.ok(paymentService.cancelTransaction(transactionId));
+    public ResponseEntity<PaymentResponse> cancel(
+            @PathVariable UUID transactionId,
+            @RequestHeader(value = "X-User-Id", required = false) UUID userId) {
+        return ResponseEntity.ok(paymentService.cancelTransaction(transactionId, userId));
     }
 }
