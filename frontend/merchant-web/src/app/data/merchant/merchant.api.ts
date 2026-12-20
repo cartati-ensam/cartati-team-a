@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { txReference } from '../../core/format';
 import {
@@ -39,10 +39,9 @@ export class HttpMerchantApi extends MerchantApi {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.gatewayBaseUrl}/api`;
 
+  /** MER-01: the merchant whose ownerUserId is the caller (X-User-Id set by the gateway). */
   me(): Observable<Merchant> {
-    // TODO(MISSING-ENDPOINT: MER-01) no way to find the merchant of the logged-in user yet.
-    // Temporary fallback that works today: GET /api/merchants/{id} with the demo merchant id.
-    return this.http.get<Merchant>(`${this.base}/merchants/${environment.defaultMerchantId}`);
+    return this.http.get<Merchant>(`${this.base}/merchants/me`);
   }
 
   /** Exists: GET /api/merchants/{merchantId}/terminals */
@@ -50,9 +49,9 @@ export class HttpMerchantApi extends MerchantApi {
     return this.http.get<Terminal[]>(`${this.base}/merchants/${merchantId}/terminals`);
   }
 
+  /** MER-06: the whole dashboard in one call. */
   dashboard(merchantId: string): Observable<MerchantDashboard> {
-    // TODO(MISSING-ENDPOINT: MER-06)
-    return missingEndpoint('MER-06', `GET /api/merchants/${merchantId}/dashboard`);
+    return this.http.get<MerchantDashboard>(`${this.base}/merchants/${merchantId}/dashboard`);
   }
 
   transactions(merchantId: string, _query: TransactionQuery): Observable<Page<MerchantTransaction>> {
@@ -70,10 +69,18 @@ export class HttpMerchantApi extends MerchantApi {
     return missingEndpoint('MER-04', `POST /api/merchants/transactions/${request.transactionId}/refund`);
   }
 
+  /** MER-05: the backend sends type PAYMENT / REFUND, the screen and the CSV show it in French. */
   statement(merchantId: string, date: string): Observable<DailyStatement> {
-    // TODO(MISSING-ENDPOINT: MER-05)
-    return missingEndpoint('MER-05', `GET /api/merchants/${merchantId}/statements?date=${date}`);
+    return this.http
+      .get<DailyStatement>(`${this.base}/merchants/${merchantId}/statements`, { params: { date } })
+      .pipe(map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, type: statementType(l.type) })) })));
   }
+}
+
+const STATEMENT_TYPES: Record<string, StatementLine['type']> = { PAYMENT: 'Paiement', REFUND: 'Remboursement' };
+
+function statementType(type: string): StatementLine['type'] {
+  return STATEMENT_TYPES[type] ?? (type as StatementLine['type']);
 }
 
 const DAY_NAMES = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];

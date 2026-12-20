@@ -1,11 +1,11 @@
 # Missing endpoints: merchant-web
 
-The merchant-web screens (shop, payment terminal, merchant space) need these endpoints. All MER endpoints are now implemented in acquirer-service · merchant; PAY-01, PAY-02 and USR-01 still need to be implemented or wired.
+The merchant-web screens (shop, payment terminal, merchant space) need these endpoints. All MER endpoints are implemented in acquirer-service · merchant, and USR-01 in user-service; PAY-01 still has to be wired and PAY-02 implemented.
 
 How the frontend handles them today:
 
 - **Mock mode** (`environment.useMocks = true`, the default): each one is simulated in `src/app/data/**` with realistic data and every status.
-- **HTTP mode**: MER-01 still falls back to `GET /api/merchants/{defaultMerchantId}`; MER-02 to MER-06 still throw `MissingEndpointError` and the screen shows "Endpoint manquant <id>" even though the backend endpoints exist. Those calls carry a `// TODO(MISSING-ENDPOINT: <id>)` marker until the frontend HTTP client is switched to the real URLs. PAY-01, PAY-02 and USR-01 remain genuinely missing.
+- **HTTP mode**: MER-01, MER-05 and MER-06 are wired (CFL-111). The merchant space loads the merchant of the logged-in user (MER-01) before any page opens (`merchantLoadedGuard`). MER-02 to MER-04 and PAY-01 still throw `MissingEndpointError` and carry a `// TODO(MISSING-ENDPOINT: <id>)` marker, although their backend endpoints exist. PAY-02 is genuinely missing.
 
 Owners follow the current architecture (ADR-0004: 8 services):
 
@@ -25,15 +25,15 @@ All amounts are integer minor units (`amountMinor`, MAD cents). All errors are R
 | MER-04 | `POST /api/merchants/transactions/{transactionId}/refund` | A | acquirer-service · merchant | P2 Mohamed | A-13 | implemented |
 | MER-05 | `GET /api/merchants/{merchantId}/statements?date=YYYY-MM-DD` | A | acquirer-service · merchant | P2 Mohamed | A-15 | implemented |
 | MER-06 | `GET /api/merchants/{merchantId}/dashboard` | A | acquirer-service · merchant | P2 Mohamed | A-10 | implemented |
-| USR-01 | role `MERCHANT` in `POST /api/users` and the JWT | platform | user-service | P7 Mouad | S-01, A-10 to A-16 | missing |
+| USR-01 | role `MERCHANT` in `POST /api/users` and the JWT | platform | user-service | P7 Mouad | S-01, A-10 to A-16 | implemented |
 
 Endpoints already wired (they exist today):
 
 - `POST /api/auth/login`, `POST /api/auth/change-password`, `GET /api/users/me` (user-service)
 - `POST /api/acquirer/payments`, `GET /api/acquirer/payments/{transactionId}` (acquirer-service · payment, through P1 Hanane's `AcquirerPaymentService`)
-- `GET /api/merchants/{merchantId}` (temporary frontend fallback; MER-01 replaces it)
 - `GET /api/merchants/{merchantId}/terminals`
-- `GET /api/merchants/me`, `GET /api/merchants/{merchantId}/transactions`, `GET /api/merchants/{merchantId}/transactions/{transactionId}`, `POST /api/merchants/transactions/{transactionId}/refund`, `GET /api/merchants/{merchantId}/statements` and `GET /api/merchants/{merchantId}/dashboard` (acquirer-service · merchant). The frontend HTTP client still has to be switched from its mocks/`MissingEndpointError` calls; no frontend file was changed with the backend implementation.
+- `GET /api/merchants/me`, `GET /api/merchants/{merchantId}/statements?date=` and `GET /api/merchants/{merchantId}/dashboard` (acquirer-service · merchant, CFL-111). The statement's line types `PAYMENT`/`REFUND` are shown as « Paiement »/« Remboursement ».
+- Implemented in the backend but not wired yet: `GET /api/merchants/{merchantId}/transactions`, `GET /api/merchants/{merchantId}/transactions/{transactionId}`, `POST /api/merchants/transactions/{transactionId}/refund` and `POST /api/acquirer/payments/{transactionId}/cancel`.
 
 ---
 
@@ -220,7 +220,7 @@ Endpoints already wired (they exist today):
 - **Response:** `LoginResponse.role` and the JWT carry `MERCHANT`.
 - **Notes:**
   - The merchant is then linked to its user through `MerchantResponse.ownerUserId` (used by MER-01).
-  - Until USR-01 exists, a real login lands on `/403` for the merchant space; mock mode logs in as MERCHANT.
+  - **Status: implemented** in user-service (`Role.MERCHANT`, created by an ADMIN), and the gateway lets `MERCHANT` through on `/api/merchants/**` and `/api/terminals/**`.
 
 ---
 

@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
 import { firstLoginGuard, roleGuard } from './core/auth/guards';
+import { merchantLoadedGuard } from './features/merchant/merchant-context';
 import { FlowStep, PaymentFlowService } from './features/terminal/payment-flow.service';
 
 /** A-07/A-08/A-09 only make sense inside a running payment: otherwise back to the card form. */
@@ -40,6 +41,7 @@ export const routes: Routes = [
   {
     path: 'marchand',
     canActivate: [roleGuard('MERCHANT')],
+    canActivateChild: [merchantLoadedGuard],
     loadComponent: () => import('./shared/ui/merchant-shell/merchant-shell.component').then((m) => m.MerchantShellComponent),
     children: [
       { path: '', pathMatch: 'full', title: 'Tableau de bord · CARTATI', loadComponent: () => import('./features/merchant/dashboard/dashboard.component').then((m) => m.DashboardComponent) },
