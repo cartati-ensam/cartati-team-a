@@ -3,9 +3,11 @@ package com.cartati.acquirer.merchant.messaging;
 import com.cartati.acquirer.merchant.config.MerchantMessagingConfig;
 import com.cartati.acquirer.merchant.domain.MerchantTransaction;
 import com.cartati.acquirer.merchant.domain.MerchantTransactionChannel;
+import com.cartati.acquirer.merchant.domain.MerchantTransactionStatusEvent;
 import com.cartati.acquirer.merchant.domain.Terminal;
 import com.cartati.acquirer.merchant.dto.TransactionStatusChangedEvent;
 import com.cartati.acquirer.merchant.repository.MerchantTransactionRepository;
+import com.cartati.acquirer.merchant.repository.MerchantTransactionStatusEventRepository;
 import com.cartati.acquirer.merchant.repository.ProcessedEventRepository;
 import com.cartati.acquirer.merchant.repository.TerminalRepository;
 import org.slf4j.Logger;
@@ -27,13 +29,16 @@ public class TransactionStatusChangedConsumer {
     private static final Logger log = LoggerFactory.getLogger(TransactionStatusChangedConsumer.class);
 
     private final MerchantTransactionRepository transactions;
+    private final MerchantTransactionStatusEventRepository statusEvents;
     private final ProcessedEventRepository processedEvents;
     private final TerminalRepository terminals;
 
     public TransactionStatusChangedConsumer(MerchantTransactionRepository transactions,
+                                            MerchantTransactionStatusEventRepository statusEvents,
                                             ProcessedEventRepository processedEvents,
                                             TerminalRepository terminals) {
         this.transactions = transactions;
+        this.statusEvents = statusEvents;
         this.processedEvents = processedEvents;
         this.terminals = terminals;
     }
@@ -88,8 +93,24 @@ public class TransactionStatusChangedConsumer {
         transaction.setSequence(event.sequence());
 
         transactions.save(transaction);
+        saveStatusEvent(event, occurredAt);
         log.info("Projected transaction txn={} merchant={} status={} sequence={}",
                 event.transactionId(), event.merchantId(), event.status(), event.sequence());
+    }
+
+    private void saveStatusEvent(TransactionStatusChangedEvent event, Instant occurredAt) {
+        MerchantTransactionStatusEvent history = new MerchantTransactionStatusEvent();
+        history.setEventId(event.eventId());
+        history.setTransactionId(event.transactionId());
+        history.setMerchantId(event.merchantId());
+        history.setSequence(event.sequence());
+        history.setStatus(event.status());
+        history.setPreviousStatus(event.previousStatus() != null ? event.previousStatus().name() : null);
+        history.setRefusalCode(event.refusalCode());
+        history.setAuthorizationCode(event.authorizationCode());
+        history.setCapturedAmountMinor(event.capturedAmountMinor());
+        history.setOccurredAt(occurredAt);
+        statusEvents.save(history);
     }
 
     private static String reference(UUID transactionId) {

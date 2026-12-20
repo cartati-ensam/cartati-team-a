@@ -1,11 +1,11 @@
 # Missing endpoints: merchant-web
 
-The merchant-web screens (shop, payment terminal, merchant space) need these endpoints. Some are now exposed by acquirer-service; the rest still need to be implemented.
+The merchant-web screens (shop, payment terminal, merchant space) need these endpoints. All MER endpoints are now implemented in acquirer-service · merchant; PAY-01, PAY-02 and USR-01 still need to be implemented or wired.
 
 How the frontend handles them today:
 
 - **Mock mode** (`environment.useMocks = true`, the default): each one is simulated in `src/app/data/**` with realistic data and every status.
-- **HTTP mode**: the call throws `MissingEndpointError`. The screen shows "Endpoint manquant <id>". The code carries a `// TODO(MISSING-ENDPOINT: <id>)` marker.
+- **HTTP mode**: MER-01 still falls back to `GET /api/merchants/{defaultMerchantId}`; MER-02 to MER-06 still throw `MissingEndpointError` and the screen shows "Endpoint manquant <id>" even though the backend endpoints exist. Those calls carry a `// TODO(MISSING-ENDPOINT: <id>)` marker until the frontend HTTP client is switched to the real URLs. PAY-01, PAY-02 and USR-01 remain genuinely missing.
 
 Owners follow the current architecture (ADR-0004: 8 services):
 
@@ -15,25 +15,25 @@ Owners follow the current architecture (ADR-0004: 8 services):
 
 All amounts are integer minor units (`amountMinor`, MAD cents). All errors are RFC 7807 `Problem` with a `code` from `contracts/common/common.yaml` (`ErrorCode`).
 
-| id | endpoint | team | service | owner | screens |
-|---|---|---|---|---|---|
-| PAY-01 | `POST /api/acquirer/payments/{transactionId}/cancel` | A | acquirer-service · payment | P1 Hanane | A-14 |
-| PAY-02 | `POST /api/acquirer/payments` with `channel: WALLET_QR` + `qrPayload` | A (+ B) | acquirer-service · payment (+ fraud-service · token) | P1 Hanane (+ P4 Safia) | A-06 |
-| MER-01 | `GET /api/merchants/me` | A | acquirer-service · merchant | P2 Mohamed | A-10, A-11, A-12, A-15, A-16 |
-| MER-02 | `GET /api/merchants/{merchantId}/transactions` | A | acquirer-service · merchant | P2 Mohamed | A-11 |
-| MER-03 | `GET /api/merchants/{merchantId}/transactions/{transactionId}` | A | acquirer-service · merchant | P2 Mohamed | A-12 |
-| MER-04 | `POST /api/merchants/transactions/{transactionId}/refund` | A | acquirer-service · merchant | P2 Mohamed | A-13 |
-| MER-05 | `GET /api/merchants/{merchantId}/statements?date=YYYY-MM-DD` | A | acquirer-service · merchant | P2 Mohamed | A-15 |
-| MER-06 | `GET /api/merchants/{merchantId}/dashboard` | A | acquirer-service · merchant | P2 Mohamed | A-10 |
-| USR-01 | role `MERCHANT` in `POST /api/users` and the JWT | platform | user-service | P7 Mouad | S-01, A-10 to A-16 |
+| id | endpoint | team | service | owner | screens | backend |
+|---|---|---|---|---|---|---|
+| PAY-01 | `POST /api/acquirer/payments/{transactionId}/cancel` | A | acquirer-service · payment | P1 Hanane | A-14 | missing |
+| PAY-02 | `POST /api/acquirer/payments` with `channel: WALLET_QR` + `qrPayload` | A (+ B) | acquirer-service · payment (+ fraud-service · token) | P1 Hanane (+ P4 Safia) | A-06 | missing |
+| MER-01 | `GET /api/merchants/me` | A | acquirer-service · merchant | P2 Mohamed | A-10, A-11, A-12, A-15, A-16 | implemented |
+| MER-02 | `GET /api/merchants/{merchantId}/transactions` | A | acquirer-service · merchant | P2 Mohamed | A-11 | implemented |
+| MER-03 | `GET /api/merchants/{merchantId}/transactions/{transactionId}` | A | acquirer-service · merchant | P2 Mohamed | A-12 | implemented |
+| MER-04 | `POST /api/merchants/transactions/{transactionId}/refund` | A | acquirer-service · merchant | P2 Mohamed | A-13 | implemented |
+| MER-05 | `GET /api/merchants/{merchantId}/statements?date=YYYY-MM-DD` | A | acquirer-service · merchant | P2 Mohamed | A-15 | implemented |
+| MER-06 | `GET /api/merchants/{merchantId}/dashboard` | A | acquirer-service · merchant | P2 Mohamed | A-10 | implemented |
+| USR-01 | role `MERCHANT` in `POST /api/users` and the JWT | platform | user-service | P7 Mouad | S-01, A-10 to A-16 | missing |
 
 Endpoints already wired (they exist today):
 
 - `POST /api/auth/login`, `POST /api/auth/change-password`, `GET /api/users/me` (user-service)
 - `POST /api/acquirer/payments`, `GET /api/acquirer/payments/{transactionId}` (acquirer-service · payment, through P1 Hanane's `AcquirerPaymentService`)
-- `GET /api/merchants/{merchantId}` (temporary stand-in for MER-01, using `environment.defaultMerchantId`)
+- `GET /api/merchants/{merchantId}` (temporary frontend fallback; MER-01 replaces it)
 - `GET /api/merchants/{merchantId}/terminals`
-- `GET /api/merchants/me` and `GET /api/merchants/{merchantId}/transactions` (acquirer-service · merchant, CFL-105; the frontend HTTP client still has to be switched from its mocks)
+- `GET /api/merchants/me`, `GET /api/merchants/{merchantId}/transactions`, `GET /api/merchants/{merchantId}/transactions/{transactionId}`, `POST /api/merchants/transactions/{transactionId}/refund`, `GET /api/merchants/{merchantId}/statements` and `GET /api/merchants/{merchantId}/dashboard` (acquirer-service · merchant). The frontend HTTP client still has to be switched from its mocks/`MissingEndpointError` calls; no frontend file was changed with the backend implementation.
 
 ---
 
@@ -129,13 +129,16 @@ Endpoints already wired (they exist today):
   { "authorizationCode": "K7M2Q9", "capturedMinor": 215000, "refundedMinor": 50000,
     "timeline": [ { "status": "EN_ATTENTE", "at": "…", "detail": "Demande envoyée au réseau" },
                   { "status": "AUTORISEE", "at": "…", "detail": "Code K7M2Q9 · montant réservé" } ],
-    "refunds": [ { "refundId": "uuid", "reference": "RF-2C1D4E8B", "createdAt": "…", "type": "PARTIEL", "status": "AUTORISEE", "amountMinor": 50000 } ] }
+    "refunds": [ { "refundId": "uuid", "reference": "RF-2C1D4E8B", "createdAt": "…", "type": "PARTIEL", "status": "REMBOURSEE", "amountMinor": 50000 } ] }
   ```
-  - `404 NOT_FOUND`
+  - `400 VALIDATION_ERROR`: `X-User-Id` is missing
   - `403 FORBIDDEN`
+  - `404 NOT_FOUND`
 - **Notes:**
-  - The timeline is the list of status changes the module received (`transaction.status.changed`), plus one entry per refund.
+  - The timeline is the list of status changes the module received (`transaction.status.changed`), plus one entry per successful refund.
+  - `refunds` contains decided refunds only (`REMBOURSEE` or `REFUSEE`).
   - "Remboursable restant" = `capturedMinor - refundedMinor`, computed by the frontend.
+  - **Status: implemented** in acquirer-service · merchant. Accepted status events are stored in the merchant-local `merchant_transaction_status_events` table (V103) in the same transaction as the MER-02 projection; the merchant module never reads the payment module's history.
 
 ### MER-04 — POST /api/merchants/transactions/{transactionId}/refund
 
@@ -147,12 +150,22 @@ Endpoints already wired (they exist today):
   { "refundId": "uuid", "transactionId": "uuid", "amountMinor": 50000, "currency": "MAD" }
   ```
   `refundId` is created once per opening of the modal, so a double click cannot refund twice (idempotent on `refundId`).
-- **Response:** `200` = the updated MER-03 detail (new `refundedMinor`, new refund line, new timeline entry). Errors:
-  - `409 INVALID_STATUS_TRANSITION`: payment not `CAPTUREE`
+- **Response:** `200 MerchantRefundResponse`:
+  ```json
+  { "refundId": "uuid", "transactionId": "uuid", "status": "REMBOURSEE", "refusalCode": null,
+    "amountMinor": 50000, "currency": "MAD", "capturedMinor": 215000, "refundedMinor": 50000,
+    "respondedAt": "2026-12-17T14:40:00Z" }
+  ```
+  Errors:
   - `400 VALIDATION_ERROR`: `amountMinor ≤ 0` or refunded total > captured (the mock uses this; the switch contract answers 409 for the same case, so align them)
+  - `401 UNAUTHENTICATED`: `X-User-Id` is missing
+  - `409 INVALID_STATUS_TRANSITION`: payment not `CAPTUREE`
   - `409 IDEMPOTENCY_CONFLICT`: same `refundId` with different data
   - `504 UPSTREAM_TIMEOUT`
-- **Notes:** The module checks refunded ≤ captured **before** calling the switch, in one local transaction (no double refund).
+- **Notes:**
+  - The module checks refunded ≤ captured **before** calling the switch, in one local transaction (no double refund).
+  - Call MER-03 afterwards to read the updated `refundedMinor`, refund line and timeline.
+  - **Status: implemented** in acquirer-service · merchant (P2 Mohamed); it was already present on `main` and was not changed by the MER-03/05/06 work.
 
 ### MER-05 — GET /api/merchants/{merchantId}/statements?date=YYYY-MM-DD
 
@@ -163,12 +176,17 @@ Endpoints already wired (they exist today):
 - **Response:**
   ```json
   { "date": "2026-12-17", "capturedMinor": 1975150, "capturedCount": 41, "refundedMinor": 129900, "refundedCount": 2, "netMinor": 1845250,
-    "lines": [ { "time": "…", "reference": "TX-0C5D2E3A", "type": "Paiement", "maskedPan": "497010******1234",
+    "lines": [ { "at": "…", "time": "…", "reference": "TX-0C5D2E3A", "type": "PAYMENT", "maskedPan": "497010******1234",
                  "status": "CAPTUREE", "signedMinor": 4200, "amountMinor": 4200 } ] }
   ```
-  - `signedMinor` is positive for money collected, negative for a refund, and 0 when no money moved (refused, cancelled, pending).
-  - The `type` values are French display labels; an enum `PAYMENT|REFUND` is fine too.
-- **Notes:** Should match the clearing file of the same day (Team B, P4 Safia).
+  - `400 VALIDATION_ERROR`: `date` is missing or not `YYYY-MM-DD`
+  - `401 UNAUTHENTICATED`: `X-User-Id` is missing
+  - `403 FORBIDDEN`: merchant is not the caller's
+- **Notes:**
+  - `signedMinor` is positive for money collected (`CAPTUREE`/`REMBOURSEE`), negative for a refund, and 0 when no money moved (refused, cancelled, pending).
+  - `at` is the contract field; `time` is the same instant under the name the existing merchant-web model reads.
+  - `type` is `PAYMENT` or `REFUND`; the browser maps it to the French display label.
+  - **Status: implemented** in acquirer-service · merchant. The local day is `Africa/Casablanca`; totals and lines come from the merchant projections/refunds. Should still be reconciled with the clearing file of the same day (Team B, P4 Safia).
 
 ### MER-06 — GET /api/merchants/{merchantId}/dashboard
 
@@ -184,10 +202,14 @@ Endpoints already wired (they exist today):
     "statusMix": [ { "status": "CAPTUREE", "count": 41 } ],
     "latest": [ "… 10 MER-02 rows …" ] }
   ```
+  - `401 UNAUTHENTICATED`: `X-User-Id` is missing
+  - `403 FORBIDDEN`: merchant is not the caller's
 - **Notes:**
   - "Pending" = `EN_ATTENTE` + `OTP_REQUIRED`.
-  - The acceptance rate counts decided payments only (accepted / (accepted + refused)).
-  - `day` can be dropped: the frontend can compute it from `date`.
+  - The acceptance rate counts decided payments only (accepted / (accepted + refused)). It is returned as a number with one decimal because merchant-web formats it with `toFixed`.
+  - `day` is retained for the existing chart even though the frontend can compute it from `date`.
+  - Today, `revenueTodayMinor` and the 7-day series use `CAPTUREE` events recorded in the merchant-local status history (V103); all day boundaries use `Africa/Casablanca`.
+  - **Status: implemented** in acquirer-service · merchant.
 
 ### USR-01 — Role MERCHANT (user-service)
 
@@ -207,7 +229,7 @@ Endpoints already wired (they exist today):
 - **Gateway routes + CORS (CFL-60, P7 Mouad):**
   - `/api/acquirer/**`, `/api/terminal/**`, `/api/merchants/**`, `/api/terminals/**` → acquirer-service (8082)
   - CORS for `http://localhost:4200` and the Vercel domain
-- **Ownership checks (P2 Mohamed):** every MER endpoint must check that `merchantId` belongs to `X-User-Id`. The frontend never sends a user id itself.
+- **Ownership checks (P2 Mohamed):** every MER endpoint must check that `merchantId` belongs to `X-User-Id`. The frontend never sends a user id itself. **Status: implemented** for MER-01 to MER-06; a missing header returns `401 UNAUTHENTICATED` and a foreign merchant returns `403 FORBIDDEN`.
 - **OTP retry semantics (P5 Btissam, with P3 Azar for the switch):**
   - The frontend expects a wrong code with attempts left to answer `OTP_REQUIRED` again (same `transactionId`), and the 3rd wrong code to answer `REFUSEE` + `OTP_INVALIDE`.
   - `common.yaml` does not list `OTP_REQUIRED -> OTP_REQUIRED` among the transitions yet. Please confirm or adjust.
