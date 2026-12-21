@@ -160,10 +160,11 @@ class MerchantTransactionIntegrationTest {
 
         assertThat(transactionRepository.count()).isEqualTo(1L);
         assertThat(processedEventRepository.count()).isEqualTo(3L);
-        // The duplicate old event is ignored, so only the two accepted status changes are stored.
-        assertThat(statusEventRepository.findByTransactionIdOrderBySequenceAsc(txId)).hasSize(2)
+        // The late event is kept in the merchant timeline (audit), but the projection above stays AUTORISEE.
+        assertThat(statusEventRepository.findByTransactionIdOrderBySequenceAsc(txId)).hasSize(3)
                 .extracting("status")
-                .containsExactly(TransactionStatus.EN_ATTENTE, TransactionStatus.AUTORISEE);
+                .containsExactly(TransactionStatus.EN_ATTENTE, TransactionStatus.EN_ATTENTE,
+                        TransactionStatus.AUTORISEE);
     }
 
     @Test
