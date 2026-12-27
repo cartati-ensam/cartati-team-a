@@ -20,4 +20,16 @@ public record CreatePaymentRequest(
         String channel,
         @Pattern(regexp = "^[A-Z]{2}$") String merchantCountry
 ) {
+    /** No PAN, no CVV, no OTP: safe for logs and exception messages. */
+    @Override
+    public String toString() {
+        return "CreatePaymentRequest[idempotencyKey=" + idempotencyKey
+                + ", transactionId=" + transactionId
+                + ", merchantId=" + merchantId
+                + ", terminalId=" + terminalId
+                + ", amountMinor=" + amountMinor
+                + ", currency=" + currency
+                + ", channel=" + channel
+                + ", merchantCountry=" + merchantCountry + "]";
+    }
 }

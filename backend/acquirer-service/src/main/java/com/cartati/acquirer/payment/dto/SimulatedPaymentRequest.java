@@ -35,4 +35,11 @@ public record SimulatedPaymentRequest(
         @Schema(description = "Optional merchant identifier for the simulated payment.", example = "MERCHANT-001")
         String merchantId
 ) {
+    /** No PAN, no CVV: safe for logs and exception messages. */
+    @Override
+    public String toString() {
+        return "SimulatedPaymentRequest[amountMinor=" + amountMinor
+                + ", currency=" + currency
+                + ", merchantId=" + merchantId + "]";
+    }
 }

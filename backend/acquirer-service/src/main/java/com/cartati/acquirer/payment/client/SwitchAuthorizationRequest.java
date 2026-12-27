@@ -19,4 +19,15 @@ public record SwitchAuthorizationRequest(
         String merchantCountry,
         String requestedAt
 ) {
+    /** No PAN, no CVV, no OTP: safe for logs and exception messages. */
+    @Override
+    public String toString() {
+        return "SwitchAuthorizationRequest[transactionId=" + transactionId
+                + ", amountMinor=" + amountMinor
+                + ", currency=" + currency
+                + ", channel=" + channel
+                + ", merchantId=" + merchantId
+                + ", merchantCountry=" + merchantCountry
+                + ", requestedAt=" + requestedAt + "]";
+    }
 }
