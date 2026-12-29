@@ -12,8 +12,8 @@ import { PaymentApi } from '../../data/payment/payment.api';
 export interface CardInput { name: string; pan: string; expiry: string; cvv: string }
 export type FlowStep = 'form' | 'proc' | 'otp' | 'result';
 
-/** Amount used when the terminal is opened directly from the merchant space (no cart). */
-const DEMO_AMOUNT_MINOR = 123456;
+/** Highest amount the cashier can type on the terminal: 1 000 000,00 MAD. */
+export const MAX_TERMINAL_AMOUNT_MINOR = 100_000_000;
 
 /**
  * State of one payment from A-04 (checkout) to A-09 (result).
@@ -30,7 +30,8 @@ export class PaymentFlowService {
   private readonly router = inject(Router);
 
   readonly transactionId = signal(uuid());
-  readonly amountMinor = signal(DEMO_AMOUNT_MINOR);
+  /** Shop: the cart total. Terminal: typed by the cashier for each payment (0 = not typed yet). */
+  readonly amountMinor = signal(0);
   readonly lines = signal<CartItem[]>([]);
   readonly channel = signal<PaymentChannel>('TERMINAL');
   readonly method = signal<'card' | 'qr'>('card');
@@ -61,11 +62,22 @@ export class PaymentFlowService {
     this.channel.set('ECOMMERCE');
   }
 
-  /** Terminal opened from the merchant space: demo amount, terminal channel. */
+  /** Terminal opened from the merchant space: a TPE payment, nothing to prepare (the cashier types the amount). */
   ensureStarted(): void {
-    if (this.amountMinor() <= 0) {
-      this.amountMinor.set(DEMO_AMOUNT_MINOR);
+    // Kept as the entry point of A-05/A-06; the amount is no longer a fixed demo value.
+  }
+
+  /**
+   * Terminal only: the amount typed by the cashier. A different amount is a different payment, so it
+   * gets a new transactionId and idempotency key (the same transactionId with other data answers 409).
+   */
+  setAmount(amountMinor: number): void {
+    if (this.fromShop() || this.sending() || this.step() !== 'form' || amountMinor === this.amountMinor()) {
+      return;
     }
+    this.amountMinor.set(amountMinor);
+    this.transactionId.set(uuid());
+    this.idempotencyKey = uuid();
   }
 
   setMethod(method: 'card' | 'qr'): void {
@@ -152,7 +164,10 @@ export class PaymentFlowService {
     this.restart(false);
   }
 
-  /** "Nouveau paiement" / "Essayer une autre carte": new transactionId, same amount. */
+  /**
+   * "Essayer une autre carte": new transactionId, same amount.
+   * "Nouveau paiement" passes keepAmount = false: the cashier types the next amount.
+   */
   restart(keepAmount = true): void {
     const amount = this.amountMinor();
     const channel = this.channel();
@@ -268,6 +283,6 @@ export class PaymentFlowService {
     this.holderName.set('');
     this.channel.set('TERMINAL');
     this.lines.set([]);
-    this.amountMinor.set(DEMO_AMOUNT_MINOR);
+    this.amountMinor.set(0);
   }
 }

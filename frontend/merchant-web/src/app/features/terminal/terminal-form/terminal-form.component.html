@@ -60,9 +60,20 @@
   }
 }
 
-<div class="amount"><span class="muted" style="font-size:13px">Montant à payer</span><span class="num">{{ flow.amountMinor() | mad }}</span></div>
+@if (flow.fromShop()) {
+  <div class="amount"><span class="muted" style="font-size:13px">Montant à payer</span><span class="num">{{ flow.amountMinor() | mad }}</span></div>
+} @else {
+  <label class="amount amount-in" [class.err]="amountErr()">
+    <span class="muted" style="font-size:13px">Montant à encaisser</span>
+    <span class="row" style="gap:8px">
+      <input class="num" inputmode="decimal" autocomplete="off" [value]="amountText()" (input)="onAmount($event)" placeholder="0,00" aria-label="Montant à encaisser en dirhams" [disabled]="flow.sending()">
+      <b class="cur">MAD</b>
+    </span>
+  </label>
+  @if (amountErr(); as e) { <span class="hint-err" style="margin-top:-6px">{{ e }}</span> }
+}
 <button class="btn btn-mer" style="height:52px;font-size:15px" [disabled]="!canPay()" (click)="pay()">
   @if (flow.sending()) { <span class="spin"></span> }
-  {{ flow.sending() ? 'Envoi…' : 'Payer ' + (flow.amountMinor() | mad) }}
+  {{ flow.sending() ? 'Envoi…' : amountOk() ? 'Payer ' + (flow.amountMinor() | mad) : 'Saisissez le montant' }}
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
 </button>

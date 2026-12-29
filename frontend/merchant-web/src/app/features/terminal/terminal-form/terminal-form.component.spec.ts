@@ -15,7 +15,16 @@ describe('TerminalFormComponent — lecture du QR portefeuille (PAY-02, mock)', 
     fixture.componentRef.setInput('mode', 'qr');
     flow = TestBed.inject(PaymentFlowService);
     fixture.detectChanges();
+    // TPE: no amount until the cashier types one.
+    typeAmount('249,90');
   });
+
+  function typeAmount(text: string): void {
+    const input = fixture.nativeElement.querySelector('input[aria-label="Montant à encaisser en dirhams"]') as HTMLInputElement;
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
 
   function qrInput(): HTMLInputElement {
     return fixture.nativeElement.querySelector('input[aria-label="Code QR"]') as HTMLInputElement;
@@ -139,12 +148,51 @@ describe('TerminalFormComponent — expiration compatible Team C (dd/MM HH:mm)',
       return `${pad(date.getDate())}/${pad(date.getMonth() + 1)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
     }
 
-    function fillCard(expiry: string): void {
+    function amountInput(): HTMLInputElement {
+      return fixture.nativeElement.querySelector('input[aria-label="Montant à encaisser en dirhams"]') as HTMLInputElement;
+    }
+
+    function fillCard(expiry: string, amount = '249,90'): void {
+      type(amountInput(), amount);
       type(input('cc-name'), 'Salma Alaoui');
       type(input('cc-number'), '4970101201561234');
       type(input('cc-exp'), expiry);
       type(input('cc-csc'), '123');
     }
+
+    it('TPE : pas de paiement tant que le caissier n’a pas saisi le montant', () => {
+      fillCard('12/29', '');
+
+      expect(flow.amountMinor()).toBe(0);
+      expect(payButton().disabled).toBeTrue();
+      expect(payButton().textContent).toContain('Saisissez le montant');
+    });
+
+    it('TPE : le montant saisi devient le montant du paiement (249,90 -> 24990 centimes)', () => {
+      fillCard('12/29', '249,90');
+
+      expect(flow.amountMinor()).toBe(24990);
+      expect(payButton().disabled).toBeFalse();
+      expect(payButton().textContent).toContain('249,90');
+    });
+
+    it('TPE : refuse un montant nul, illisible ou au-dessus du maximum', () => {
+      for (const bad of ['0', '12,345', '1000000,01']) {
+        fillCard('12/29', bad);
+        expect(flow.amountMinor()).withContext(bad).toBe(0);
+        expect(payButton().disabled).withContext(bad).toBeTrue();
+        expect(fixture.nativeElement.querySelector('.hint-err')).withContext(bad).not.toBeNull();
+      }
+    });
+
+    it('TPE : changer le montant crée une nouvelle transaction (même transactionId + autres données = 409)', () => {
+      type(amountInput(), '100');
+      const first = flow.transactionId();
+      type(amountInput(), '150');
+
+      expect(flow.amountMinor()).toBe(15000);
+      expect(flow.transactionId()).not.toBe(first);
+    });
 
     it('affiche le format dd/MM HH:mm collé depuis Team C sans fausse « Carte expirée »', () => {
       const until = new Date(Date.now() + 6 * 3600_000);
