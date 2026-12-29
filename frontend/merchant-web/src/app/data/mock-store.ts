@@ -48,6 +48,9 @@ export class MockStore {
         existing.status = tx.status;
         existing.refusalCode = tx.refusalCode;
         existing.authorizationCode = tx.authorizationCode ?? existing.authorizationCode;
+        if (tx.status === 'CAPTUREE') {
+          existing.capturedMinor = existing.amountMinor;
+        }
         existing.timeline.push(event);
       }
       return;
@@ -102,7 +105,7 @@ function eventDetail(status: TransactionStatus, authCode?: string, refusal?: Ref
     case 'AUTORISEE': return `Code ${authCode ?? '—'} · montant réservé`;
     case 'REFUSEE': return `Refus de la banque émettrice${refusal ? ` · ${refusal}` : ''}`;
     case 'ANNULEE': return 'Autorisation libérée';
-    case 'CAPTUREE': return 'Compensation de fin de journée';
+    case 'CAPTUREE': return 'Encaissée · incluse dans la compensation du soir';
     case 'REMBOURSEE': return 'Remboursement total';
     default: return 'Demande envoyée au réseau';
   }
