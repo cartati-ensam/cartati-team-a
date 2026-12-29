@@ -11,7 +11,7 @@
       <div class="kv"><span>Carte</span><b class="num">{{ flow.maskedPan() }}</b></div>
       <div class="kv"><span>Date</span><b class="num">{{ res()?.respondedAt | frDate }}</b></div>
     </div>
-    <button class="btn btn-mer" style="margin-top:auto;height:50px" (click)="flow.restart()">Nouveau paiement</button>
+    <button class="btn btn-mer" style="margin-top:auto;height:50px" (click)="flow.restart(false)">Nouveau paiement</button>
   }
   @case ('REFUSEE') {
     <div class="hero">

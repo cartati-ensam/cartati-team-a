@@ -2,8 +2,9 @@ import { Component, OnDestroy, OnInit, computed, inject, input, signal } from '@
 import { Router } from '@angular/router';
 import { environment } from '../../../../environments/environment';
 import { MadPipe } from '../../../core/format';
+import { formatAmount, parseAmountToMinor } from '../../../core/models/payment.model';
 import { TerminalCardState } from '../terminal-shell/terminal-shell.component';
-import { PaymentFlowService } from '../payment-flow.service';
+import { MAX_TERMINAL_AMOUNT_MINOR, PaymentFlowService } from '../payment-flow.service';
 
 const TEST_CARD = { name: 'Salma Alaoui', pan: '4970101201561234', expiry: '12/29', cvv: '123' };
 
@@ -141,6 +142,23 @@ export class TerminalFormComponent implements OnInit, OnDestroy {
   protected readonly cvv = signal('');
   protected readonly qr = signal('');
   protected readonly scanned = signal<WalletQr | null>(null);
+  /** Terminal: what the cashier typed in « Montant à encaisser » (the shop shows the cart total instead). */
+  protected readonly amountText = signal('');
+  protected readonly amountErr = computed(() => {
+    const text = this.amountText().trim();
+    if (!text) {
+      return null;
+    }
+    const minor = parseAmountToMinor(text);
+    if (minor === null) {
+      return 'Montant invalide (exemple : 249,90)';
+    }
+    if (minor <= 0) {
+      return 'Le montant doit être supérieur à 0';
+    }
+    return minor > MAX_TERMINAL_AMOUNT_MINOR ? `Montant maximum : ${formatAmount(MAX_TERMINAL_AMOUNT_MINOR)} MAD` : null;
+  });
+  protected readonly amountOk = computed(() => this.flow.amountMinor() > 0 && this.flow.amountMinor() <= MAX_TERMINAL_AMOUNT_MINOR);
 
   protected readonly panSpaced = computed(() => this.card.pan().replace(/(.{4})(?=.)/g, '$1 '));
   protected readonly panErr = computed(() => this.card.pan().length === 16 && !luhnValid(this.card.pan()));
@@ -154,7 +172,7 @@ export class TerminalFormComponent implements OnInit, OnDestroy {
     luhnValid(this.card.pan()) && this.expState().state === 'valid' && this.cvv().length === 3 && this.card.name().trim().length > 1);
   protected readonly qrParsed = computed(() => parseWalletQr(this.qr()));
   protected readonly qrErr = computed(() => this.qr().trim().length > 0 && this.qrParsed() === null);
-  protected readonly canPay = computed(() => !this.flow.sending() && (this.tab() === 'qr' ? this.qrParsed() !== null : this.cardOk()));
+  protected readonly canPay = computed(() => !this.flow.sending() && this.amountOk() && (this.tab() === 'qr' ? this.qrParsed() !== null : this.cardOk()));
 
   ngOnInit(): void {
     this.tab.set(this.mode());
@@ -163,6 +181,18 @@ export class TerminalFormComponent implements OnInit, OnDestroy {
     if (this.flow.step() !== 'form') {
       this.flow.step.set('form');
     }
+    // Coming back with an amount already set ("Essayer une autre carte", switching Carte/QR): show it.
+    if (!this.flow.fromShop() && this.flow.amountMinor() > 0) {
+      this.amountText.set(formatAmount(this.flow.amountMinor()));
+    }
+  }
+
+  protected onAmount(e: Event): void {
+    const el = e.target as HTMLInputElement;
+    el.value = el.value.replace(/[^\d,.\s]/g, '').slice(0, 14);
+    this.amountText.set(el.value);
+    const minor = parseAmountToMinor(el.value);
+    this.flow.setAmount(minor !== null && minor > 0 && minor <= MAX_TERMINAL_AMOUNT_MINOR ? minor : 0);
   }
 
   ngOnDestroy(): void {

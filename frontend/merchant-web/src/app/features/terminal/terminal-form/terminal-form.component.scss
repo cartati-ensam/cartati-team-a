@@ -4,6 +4,12 @@ h1 { margin: 0; font-size: 24px; font-weight: 600; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .amount { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-radius: 16px; background: rgba(255, 255, 255, .6); }
 .amount .num { font-size: 24px; font-weight: 600; color: #2446B8; }
+.amount-in { cursor: text; border: 1.5px solid transparent; transition: border-color 160ms ease, box-shadow 160ms ease; }
+.amount-in:focus-within { border-color: #2F5BEA; box-shadow: 0 0 0 4px rgba(47, 91, 234, .15); }
+.amount-in.err { border-color: #B91C1C; }
+.amount-in input { width: 190px; border: 0; background: transparent; outline: none; text-align: right; font-size: 24px; font-weight: 600; color: #2446B8; padding: 0; }
+.amount-in input::placeholder { color: rgba(36, 70, 184, .35); }
+.amount-in .cur { font-size: 15px; color: #2446B8; }
 .viewer { position: relative; height: 250px; border-radius: 20px; background: #0E1640; overflow: hidden; }
 .frame { position: absolute; inset: 40px 22%; border: 2px solid rgba(255, 255, 255, .18); border-radius: 16px; }
 .c { position: absolute; width: 30px; height: 30px; border-color: #fff; border-style: solid; border-width: 0; }
