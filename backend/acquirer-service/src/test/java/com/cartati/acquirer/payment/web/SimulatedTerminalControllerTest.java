@@ -54,6 +54,41 @@ class SimulatedTerminalControllerTest {
     }
 
     @Test
+    void submit_teamCVirtualCardValidity_isAccepted() throws Exception {
+        mockMvc.perform(post("/api/terminal/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "pan": "4111111111111111",
+                                  "expiry": "30/06 03:45",
+                                  "cvv": "123",
+                                  "amountMinor": 1250,
+                                  "currency": "MAD"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("RECEIVED"));
+    }
+
+    @Test
+    void submit_impossibleTeamCDate_returns400() throws Exception {
+        mockMvc.perform(post("/api/terminal/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "pan": "4111111111111111",
+                                  "expiry": "31/06 03:45",
+                                  "cvv": "123",
+                                  "amountMinor": 1250,
+                                  "currency": "MAD"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.detail").value("Expiry is not a valid date"));
+    }
+
+    @Test
     void submit_invalidPanFormat_returns400() throws Exception {
         mockMvc.perform(post("/api/terminal/payments")
                         .contentType(MediaType.APPLICATION_JSON)

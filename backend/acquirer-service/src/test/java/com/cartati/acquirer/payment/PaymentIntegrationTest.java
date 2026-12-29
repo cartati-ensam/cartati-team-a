@@ -146,6 +146,29 @@ class PaymentIntegrationTest {
     }
 
     @Test
+    void rejectsInvalidTeamCVirtualCardValidityWith400() throws Exception {
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 1250,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "30/02 03:45",
+                  "cvv": "123",
+                  "channel": "ECOMMERCE"
+                }
+                """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.detail").value("Expiry is not a valid date"));
+    }
+
+    @Test
     void returns404ProblemWhenTransactionUnknown() throws Exception {
         mockMvc.perform(get("/api/acquirer/payments/" + UUID.randomUUID()))
                 .andExpect(status().isNotFound())
