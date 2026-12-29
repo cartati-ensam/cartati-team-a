@@ -10,11 +10,13 @@ import com.cartati.acquirer.payment.dto.PaymentResponse;
 import com.cartati.acquirer.payment.exception.IdempotencyConflictException;
 import com.cartati.acquirer.payment.exception.PaymentForbiddenException;
 import com.cartati.acquirer.payment.exception.PaymentUnauthenticatedException;
+import com.cartati.acquirer.payment.util.CardExpiry;
 import com.cartati.common.card.PanMasking;
 import com.cartati.common.logging.TransactionMdc;
 import com.cartati.common.money.Money;
 import com.cartati.common.status.TransactionStatus;
 import com.cartati.common.time.DateTimes;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -35,18 +37,23 @@ public class PaymentService {
     private final PaymentTransactionStore store;
     private final SwitchClient switchClient;
     private final MerchantService merchantService;
+    private final Clock clock;
 
     public PaymentService(
             PaymentTransactionStore store,
             SwitchClient switchClient,
-            MerchantService merchantService) {
+            MerchantService merchantService,
+            Clock clock) {
         this.store = store;
         this.switchClient = switchClient;
         this.merchantService = merchantService;
+        this.clock = clock;
     }
 
     public PaymentResponse createTransaction(CreatePaymentRequest request) {
         Money amount = Money.ofMinor(request.amountMinor(), request.currency());
+        // Accepts MM/YY and Team C's virtual-card validity (dd/MM HH:mm); the switch only gets MM/YY.
+        String expiry = CardExpiry.normalize(request.expiry(), clock);
         Instant now = Instant.now();
 
         ResolvedPayment resolved = resolveOrCreatePayment(request, amount, now);
@@ -68,7 +75,7 @@ public class PaymentService {
                 amount.amountMinor(),
                 amount.currencyCode(),
                 request.pan(),
-                request.expiry(),
+                expiry,
                 request.cvv(),
                 request.otp(),
                 request.channel() != null ? request.channel() : DEFAULT_CHANNEL,

@@ -46,6 +46,37 @@ class SimulatedTerminalServiceTest {
     }
 
     @Test
+    void submit_teamCVirtualCardValidity_isAccepted() {
+        SimulatedPaymentRequest request = new SimulatedPaymentRequest(
+                "4111111111111111", "30/06 03:45", "123", 1250L, "MAD", "MERCHANT-001");
+
+        SimulatedPaymentResponse response = service.submit(request);
+
+        assertThat(response.status()).isEqualTo("RECEIVED");
+        assertThat(response.maskedPan()).isEqualTo("411111******1111");
+    }
+
+    @Test
+    void submit_expiredTeamCVirtualCardValidity_isRejected() {
+        SimulatedPaymentRequest request = new SimulatedPaymentRequest(
+                "4111111111111111", "01/05 03:45", "123", 100L, "MAD", null);
+
+        assertThatThrownBy(() -> service.submit(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("expired");
+    }
+
+    @Test
+    void submit_impossibleTeamCDate_isRejected() {
+        SimulatedPaymentRequest request = new SimulatedPaymentRequest(
+                "4111111111111111", "31/06 03:45", "123", 100L, "MAD", null);
+
+        assertThatThrownBy(() -> service.submit(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Expiry is not a valid date");
+    }
+
+    @Test
     void submit_invalidLuhn_isRejected() {
         SimulatedPaymentRequest request = new SimulatedPaymentRequest(
                 "4111111111111112", "12/28", "123", 100L, "MAD", null);

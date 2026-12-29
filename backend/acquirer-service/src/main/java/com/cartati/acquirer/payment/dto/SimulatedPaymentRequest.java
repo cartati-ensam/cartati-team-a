@@ -1,5 +1,6 @@
 package com.cartati.acquirer.payment.dto;
 
+import com.cartati.acquirer.payment.util.CardExpiry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -13,8 +14,9 @@ public record SimulatedPaymentRequest(
         String pan,
 
         @NotBlank
-        @Pattern(regexp = "^(0[1-9]|1[0-2])/[0-9]{2}$", message = "Expiry must be in MM/YY format")
-        @Schema(example = "12/28")
+        @Pattern(regexp = CardExpiry.ACCEPTED_REGEX, message = CardExpiry.FORMAT_MESSAGE)
+        @Schema(description = "Card expiry MM/YY, or virtual-card validity dd/MM HH:mm as shown by Team C.",
+                example = "12/28")
         String expiry,
 
         @NotBlank

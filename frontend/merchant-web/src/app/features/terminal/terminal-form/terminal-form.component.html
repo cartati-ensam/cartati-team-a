@@ -27,8 +27,8 @@
   </label>
   <div class="two">
     <label class="col" style="gap:6px"><span class="lbl" style="color:#4A5370">Expiration</span>
-      <span class="field" [class.err]="expErr()"><input class="num" inputmode="numeric" [value]="card.expiry()" (input)="onExp($event)" placeholder="MM/AA" autocomplete="cc-exp"></span>
-      @if (expErr()) { <span class="hint-err">Carte expirée</span> }
+      <span class="field" [class.err]="expErr()"><input class="num" inputmode="numeric" [value]="card.expiry()" (input)="onExp($event)" placeholder="MM/AA ou JJ/MM HH:mm" autocomplete="cc-exp"></span>
+      @if (expHint(); as hint) { <span class="hint-err">{{ hint }}</span> }
     </label>
     <label class="col" style="gap:6px"><span class="lbl" style="color:#4A5370">CVV</span>
       <span class="field" [class.focus]="card.focus() === 'cvv'">

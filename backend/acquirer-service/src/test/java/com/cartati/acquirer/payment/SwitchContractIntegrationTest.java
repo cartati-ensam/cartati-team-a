@@ -29,6 +29,10 @@ import com.cartati.common.status.TransactionStatus;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -156,6 +160,52 @@ class SwitchContractIntegrationTest {
                 .withRequestBody(matchingJsonPath("$.amountMinor", equalTo("2500")))
                 .withRequestBody(matchingJsonPath("$.currency", equalTo("MAD")))
                 .withRequestBody(matchingJsonPath("$.requestedAt")));
+    }
+
+    @Test
+    void acceptsTeamCVirtualCardValidityAndForwardsMmYyToSwitch() throws Exception {
+        LocalDateTime validUntil = LocalDateTime.now(ZoneOffset.UTC).plusHours(6)
+                .withSecond(0)
+                .withNano(0);
+        String teamCExpiry = validUntil.format(DateTimeFormatter.ofPattern("dd/MM HH:mm", Locale.ROOT));
+        String expectedExpiry = validUntil.format(DateTimeFormatter.ofPattern("MM/yy", Locale.ROOT));
+
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/authorizations"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withTransformers("response-template")
+                        .withBody("""
+                                {
+                                  "transactionId": "{{jsonPath request.body '$.transactionId'}}",
+                                  "status": "AUTORISEE",
+                                  "authorizationCode": "AUTHTC",
+                                  "maskedPan": "497010******1234",
+                                  "respondedAt": "2026-12-15T12:00:00Z"
+                                }
+                                """)));
+
+        String body = """
+                {
+                  "idempotencyKey": "idem-%s",
+                  "merchantId": "11111111-1111-1111-1111-111111111111",
+                  "amountMinor": 2500,
+                  "currency": "MAD",
+                  "pan": "4970101234561234",
+                  "expiry": "%s",
+                  "cvv": "123",
+                  "channel": "ECOMMERCE"
+                }
+                """.formatted(UUID.randomUUID(), teamCExpiry);
+
+        mockMvc.perform(post("/api/acquirer/payments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("AUTORISEE"));
+
+        switchStub.verify(postRequestedFor(urlEqualTo("/api/switch/authorizations"))
+                .withRequestBody(matchingJsonPath("$.expiry", equalTo(expectedExpiry))));
     }
 
     @Test

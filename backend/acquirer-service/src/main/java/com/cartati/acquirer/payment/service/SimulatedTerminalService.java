@@ -2,6 +2,7 @@ package com.cartati.acquirer.payment.service;
 
 import com.cartati.acquirer.payment.dto.SimulatedPaymentRequest;
 import com.cartati.acquirer.payment.dto.SimulatedPaymentResponse;
+import com.cartati.acquirer.payment.util.CardExpiry;
 import com.cartati.acquirer.payment.util.PanMasker;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,7 +27,7 @@ public class SimulatedTerminalService {
     }
 
     public SimulatedPaymentResponse submit(SimulatedPaymentRequest request) {
-        validateExpiryNotExpired(request.expiry());
+        validateExpiryNotExpired(CardExpiry.normalize(request.expiry(), clock));
         validateLuhn(request.pan());
 
         // Never log PAN/CVV/OTP. Only masked PAN is carried forward.

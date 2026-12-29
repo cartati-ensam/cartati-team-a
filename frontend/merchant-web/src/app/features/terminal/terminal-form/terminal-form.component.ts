@@ -39,17 +39,85 @@ export function luhnValid(pan: string): boolean {
   return sum % 10 === 0;
 }
 
+const MM_YY = /^(\d{2})\/(\d{2})$/;
+const VALIDITY = /^(\d{2})\/(\d{2}) (\d{2}):(\d{2})$/;
+
+export type ExpiryCheck =
+  | { state: 'incomplete' }
+  | { state: 'invalid' }
+  | { state: 'expired'; cardExpiry: string }
+  | { state: 'valid'; cardExpiry: string };
+
+/** Raw digits typed/pasted into the expiry field -> MM/AA, or dd/MM HH:mm for a Team C virtual card. */
+export function formatExpiry(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length > 4) {
+    const dd = digits.slice(0, 2);
+    const mm = digits.slice(2, 4);
+    const hh = digits.slice(4, 6);
+    const min = digits.slice(6, 8);
+    return `${dd}/${mm}${hh ? ` ${hh}${min ? `:${min}` : ''}` : ''}`;
+  }
+  return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+}
+
+function validityDate(day: number, month: number, hour: number, minute: number, now: Date): { date: Date; year: number } | null {
+  if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59) {
+    return null;
+  }
+  let best: { date: Date; year: number; dist: number } | null = null;
+  for (const year of [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]) {
+    const date = new Date(year, month - 1, day, hour, minute, 0, 0);
+    const sameDate = date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+      && date.getHours() === hour && date.getMinutes() === minute;
+    if (!sameDate) {
+      continue;
+    }
+    const dist = Math.abs(date.getTime() - now.getTime());
+    if (!best || dist < best.dist) {
+      best = { date, year, dist };
+    }
+  }
+  return best ? { date: best.date, year: best.year } : null;
+}
+
+/**
+ * Team A terminal ↔ Team C virtual card compatibility.
+ * Accepts the usual card expiry MM/AA and the virtual-card validity dd/MM HH:mm shown by Team C
+ * (`client.api.ts`). A virtual card lives at most 24 h, so its year is the one (current, previous
+ * or next) closest to now; the acquirer/switch/card-service always receive MM/AA.
+ */
+export function checkExpiry(expiry: string, now = new Date()): ExpiryCheck {
+  const mmYy = MM_YY.exec(expiry);
+  if (mmYy) {
+    const month = Number(mmYy[1]);
+    const year = 2000 + Number(mmYy[2]);
+    if (month < 1 || month > 12) {
+      return { state: 'invalid' };
+    }
+    const isExpired = year < now.getFullYear() || (year === now.getFullYear() && month < now.getMonth() + 1);
+    return isExpired ? { state: 'expired', cardExpiry: expiry } : { state: 'valid', cardExpiry: expiry };
+  }
+  const validity = VALIDITY.exec(expiry);
+  if (validity) {
+    const day = Number(validity[1]);
+    const month = Number(validity[2]);
+    const hour = Number(validity[3]);
+    const minute = Number(validity[4]);
+    const parsed = validityDate(day, month, hour, minute, now);
+    if (!parsed) {
+      return { state: 'invalid' };
+    }
+    const cardExpiry = `${String(month).padStart(2, '0')}/${String(parsed.year % 100).padStart(2, '0')}`;
+    return parsed.date.getTime() <= now.getTime()
+      ? { state: 'expired', cardExpiry }
+      : { state: 'valid', cardExpiry };
+  }
+  return { state: 'incomplete' };
+}
+
 export function expired(expiry: string, now = new Date()): boolean {
-  const m = /^(\d{2})\/(\d{2})$/.exec(expiry);
-  if (!m) {
-    return false;
-  }
-  const month = Number(m[1]);
-  const year = 2000 + Number(m[2]);
-  if (month < 1 || month > 12) {
-    return true;
-  }
-  return year < now.getFullYear() || (year === now.getFullYear() && month < now.getMonth() + 1);
+  return checkExpiry(expiry, now).state === 'expired';
 }
 
 /**
@@ -76,9 +144,14 @@ export class TerminalFormComponent implements OnInit, OnDestroy {
 
   protected readonly panSpaced = computed(() => this.card.pan().replace(/(.{4})(?=.)/g, '$1 '));
   protected readonly panErr = computed(() => this.card.pan().length === 16 && !luhnValid(this.card.pan()));
-  protected readonly expErr = computed(() => this.card.expiry().length === 5 && expired(this.card.expiry()));
+  protected readonly expState = computed(() => checkExpiry(this.card.expiry()));
+  protected readonly expErr = computed(() => this.expState().state === 'expired' || this.expState().state === 'invalid');
+  protected readonly expHint = computed(() => {
+    const state = this.expState().state;
+    return state === 'expired' ? 'Carte expirée' : state === 'invalid' ? 'Date invalide (MM/AA ou JJ/MM HH:mm)' : null;
+  });
   protected readonly cardOk = computed(() =>
-    luhnValid(this.card.pan()) && this.card.expiry().length === 5 && !this.expErr() && this.cvv().length === 3 && this.card.name().trim().length > 1);
+    luhnValid(this.card.pan()) && this.expState().state === 'valid' && this.cvv().length === 3 && this.card.name().trim().length > 1);
   protected readonly qrParsed = computed(() => parseWalletQr(this.qr()));
   protected readonly qrErr = computed(() => this.qr().trim().length > 0 && this.qrParsed() === null);
   protected readonly canPay = computed(() => !this.flow.sending() && (this.tab() === 'qr' ? this.qrParsed() !== null : this.cardOk()));
@@ -128,10 +201,7 @@ export class TerminalFormComponent implements OnInit, OnDestroy {
   }
 
   protected onExp(e: Event): void {
-    let v = (e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 4);
-    if (v.length > 2) {
-      v = `${v.slice(0, 2)}/${v.slice(2)}`;
-    }
+    const v = formatExpiry((e.target as HTMLInputElement).value);
     this.card.expiry.set(v);
     (e.target as HTMLInputElement).value = v;
   }
@@ -162,7 +232,11 @@ export class TerminalFormComponent implements OnInit, OnDestroy {
       }
       return;
     }
-    this.flow.payByCard({ name: this.card.name(), pan: this.card.pan(), expiry: this.card.expiry(), cvv: this.cvv() });
+    const expiry = this.expState();
+    if (expiry.state !== 'valid') {
+      return;
+    }
+    this.flow.payByCard({ name: this.card.name(), pan: this.card.pan(), expiry: expiry.cardExpiry, cvv: this.cvv() });
     this.card.clear();
     this.cvv.set('');
   }
