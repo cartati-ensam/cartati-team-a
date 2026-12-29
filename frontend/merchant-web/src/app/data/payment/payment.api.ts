@@ -15,6 +15,8 @@ export abstract class PaymentApi {
   abstract payWallet(request: WalletPaymentRequest): Observable<PaymentResponse>;
   /** GET /api/acquirer/payments/{transactionId}: polled every 3 s while EN_ATTENTE. */
   abstract status(transactionId: string): Observable<PaymentResponse>;
+  /** POST /api/acquirer/payments/{transactionId}/capture: AUTORISEE -> CAPTUREE (merchant cashes the payment). */
+  abstract capture(transactionId: string): Observable<PaymentResponse>;
   /** Cancel before capture (only while AUTORISEE). */
   abstract cancel(transactionId: string): Observable<PaymentResponse>;
 }
@@ -35,6 +37,10 @@ export class HttpPaymentApi extends PaymentApi {
 
   status(transactionId: string): Observable<PaymentResponse> {
     return this.acquirer.getStatus(transactionId);
+  }
+
+  capture(transactionId: string): Observable<PaymentResponse> {
+    return this.acquirer.capture(transactionId);
   }
 
   cancel(transactionId: string): Observable<PaymentResponse> {
@@ -137,6 +143,18 @@ export class MockPaymentApi extends PaymentApi {
       return this.answer(tx, { status: 'AUTORISEE', authorizationCode: authCode(transactionId) }, 'TERMINAL', 500);
     }
     return mockDelay(tx.response, 500);
+  }
+
+  capture(transactionId: string): Observable<PaymentResponse> {
+    const known = this.store.find(transactionId);
+    if (!known) {
+      return mockError(404, 'NOT_FOUND', 'Transaction inconnue.');
+    }
+    if (known.status !== 'AUTORISEE') {
+      return mockError(409, 'INVALID_STATUS_TRANSITION', 'Seul un paiement autorisé peut être encaissé.');
+    }
+    this.store.upsertFromPayment({ transactionId: known.transactionId, status: 'CAPTUREE', amountMinor: known.amountMinor, channel: known.channel });
+    return mockDelay<PaymentResponse>({ transactionId: known.transactionId, status: 'CAPTUREE', amountMinor: known.amountMinor, currency: 'MAD', maskedPan: known.maskedPan, respondedAt: new Date().toISOString() }, 700);
   }
 
   cancel(transactionId: string): Observable<PaymentResponse> {

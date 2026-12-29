@@ -68,6 +68,23 @@ describe('AcquirerPaymentService', () => {
     });
   });
 
+  it('captures an authorized payment through the gateway', () => {
+    service.capture('tx-555').subscribe((res) => {
+      expect(res.status).toBe('CAPTUREE');
+    });
+
+    const req = httpMock.expectOne('http://localhost:8080/api/acquirer/payments/tx-555/capture');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toBeNull();
+    req.flush({
+      transactionId: 'tx-555',
+      status: 'CAPTUREE',
+      amountMinor: 10000,
+      currency: 'MAD',
+      respondedAt: '2026-12-12T21:00:00Z'
+    });
+  });
+
   it('cancels a payment before capture through the gateway', () => {
     service.cancel('tx-777').subscribe((res) => {
       expect(res.status).toBe('ANNULEE');

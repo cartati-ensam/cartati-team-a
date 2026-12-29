@@ -17,6 +17,11 @@ export class AcquirerPaymentService {
     return this.http.get<PaymentResponse>(`${this.baseUrl}/${encodeURIComponent(transactionId)}`);
   }
 
+  /** Capture an authorized payment (AUTORISEE -> CAPTUREE): it then goes into the evening clearing file and can be refunded. */
+  capture(transactionId: string): Observable<PaymentResponse> {
+    return this.http.post<PaymentResponse>(`${this.baseUrl}/${encodeURIComponent(transactionId)}/capture`, null);
+  }
+
   /** PAY-01: cancel before capture (AUTORISEE -> ANNULEE), the cardholder's hold is released. */
   cancel(transactionId: string): Observable<PaymentResponse> {
     return this.http.post<PaymentResponse>(`${this.baseUrl}/${encodeURIComponent(transactionId)}/cancel`, null);

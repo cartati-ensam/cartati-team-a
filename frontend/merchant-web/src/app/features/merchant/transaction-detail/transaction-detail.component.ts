@@ -12,12 +12,17 @@ import { StatusBadgeComponent } from '../../../shared/ui/status-badge/status-bad
 import { ToastService } from '../../../shared/ui/toast.service';
 import { MerchantContext } from '../merchant-context';
 
+/** Time for transaction.status.changed to reach the merchant module before the page reloads. */
+const RELOAD_AFTER_CAPTURE_MS = 1500;
+
 const CHANNEL_LABEL = { ECOMMERCE: 'Boutique en ligne · 3-D Secure', TERMINAL: 'Terminal de paiement', WALLET_QR: 'QR portefeuille' } as const;
 
 /**
  * A-12 · Détail d'une transaction — /marchand/transactions/:id (P2 Mohamed), with
- * A-13 · Rembourser (merchant module, MER-04) and A-14 · Annuler (payment module, PAY-01) as modals.
- * Rules: cancel only before capture (AUTORISEE); refund only after capture, total refunded ≤ captured.
+ * A-13 · Rembourser (merchant module, MER-04), A-14 · Annuler (payment module, PAY-01) and
+ * A-15 · Encaisser (payment module, capture) as modals.
+ * Rules: capture or cancel only while AUTORISEE; only a captured payment goes into the evening clearing
+ * file (the cardholder is debited then); refund only after capture, total refunded ≤ captured.
  */
 @Component({
   selector: 'app-transaction-detail',
@@ -60,6 +65,11 @@ export class TransactionDetailComponent implements OnInit {
   protected readonly cancelOpen = signal(false);
   protected readonly cancelled = signal(false);
   protected readonly cancelError = signal<string | null>(null);
+
+  // A-15 state
+  protected readonly captureOpen = signal(false);
+  protected readonly captured = signal(false);
+  protected readonly captureError = signal<string | null>(null);
 
   ngOnInit(): void {
     this.load();
@@ -149,9 +159,50 @@ export class TransactionDetailComponent implements OnInit {
     });
   }
 
+  protected openCapture(): void {
+    this.captured.set(false);
+    this.captureError.set(null);
+    this.captureOpen.set(true);
+  }
+
+  protected closeCapture(): void {
+    if (!this.busy()) {
+      this.captureOpen.set(false);
+    }
+  }
+
+  protected confirmCapture(): void {
+    const t = this.tx();
+    if (!t || this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.payments.capture(t.transactionId).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.captured.set(true);
+        // The merchant view is fed by transaction.status.changed (asynchronous): show the new state
+        // right away, then reload once the event has had time to arrive.
+        this.tx.set({
+          ...t,
+          status: 'CAPTUREE',
+          capturedMinor: t.amountMinor,
+          timeline: [...t.timeline, { status: 'CAPTUREE', at: new Date().toISOString(), detail: 'Encaissée · incluse dans la compensation du soir' }]
+        });
+        this.toast.show(`Paiement ${t.reference} encaissé`);
+        setTimeout(() => this.load(), RELOAD_AFTER_CAPTURE_MS);
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.captureError.set(errorMessage(e, 'Encaissement impossible.'));
+      }
+    });
+  }
+
   private load(): void {
     this.api.transaction(this.ctx.id(), this.id()).subscribe({
-      next: (t) => this.tx.set(t),
+      // Keep the captured state shown if the event has not reached the merchant module yet.
+      next: (t) => this.tx.set(this.captured() && t.status === 'AUTORISEE' ? { ...t, status: 'CAPTUREE', capturedMinor: t.amountMinor } : t),
       error: (e: HttpErrorResponse) => this.error.set(e.status === 404 ? 'Transaction introuvable.' : errorMessage(e, 'Transaction indisponible.'))
     });
   }
