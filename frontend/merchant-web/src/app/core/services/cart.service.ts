@@ -32,9 +32,13 @@ export const DEMO_PRODUCTS: Product[] = [
 /** Max quantity per cart line (A-02 / A-03 steppers). */
 export const MAX_QTY = 10;
 
+/** Only product ids and quantities: names and prices always come from the catalogue. Never any card data. */
+const STORAGE_KEY = 'cartati.cart';
+
+/** The cart lives until the payment is accepted: it survives a page refresh (this browser tab only). */
 @Injectable({ providedIn: 'root' })
 export class CartService {
-  private readonly itemsSignal = signal<CartItem[]>([]);
+  private readonly itemsSignal = signal<CartItem[]>(this.restore());
 
   readonly items = this.itemsSignal.asReadonly();
   readonly itemCount = computed(() =>
@@ -45,7 +49,7 @@ export class CartService {
   );
 
   addProduct(product: Product, quantity = 1): void {
-    this.itemsSignal.update((items) => {
+    this.change((items) => {
       const existing = items.find((i) => i.product.id === product.id);
       if (existing) {
         return items.map((i) =>
@@ -61,16 +65,43 @@ export class CartService {
       this.removeProduct(productId);
       return;
     }
-    this.itemsSignal.update((items) =>
+    this.change((items) =>
       items.map((i) => (i.product.id === productId ? { ...i, quantity } : i))
     );
   }
 
   removeProduct(productId: string): void {
-    this.itemsSignal.update((items) => items.filter((i) => i.product.id !== productId));
+    this.change((items) => items.filter((i) => i.product.id !== productId));
   }
 
   clear(): void {
-    this.itemsSignal.set([]);
+    this.change(() => []);
+  }
+
+  private change(update: (items: CartItem[]) => CartItem[]): void {
+    this.itemsSignal.update(update);
+    try {
+      sessionStorage.setItem(STORAGE_KEY,
+        JSON.stringify(this.itemsSignal().map((i) => ({ id: i.product.id, quantity: i.quantity }))));
+    } catch {
+      // Storage refused by the browser: the cart still works, it just does not survive a refresh.
+    }
+  }
+
+  /** Anything unreadable, unknown or out of range is ignored. */
+  private restore(): CartItem[] {
+    try {
+      const saved: unknown = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '[]');
+      if (!Array.isArray(saved)) {
+        return [];
+      }
+      return DEMO_PRODUCTS.flatMap((product) => {
+        const quantity: unknown = saved.find((line) => line?.id === product.id)?.quantity;
+        return Number.isInteger(quantity) && (quantity as number) >= 1 && (quantity as number) <= MAX_QTY
+          ? [{ product, quantity: quantity as number }] : [];
+      });
+    } catch {
+      return [];
+    }
   }
 }

@@ -11,7 +11,7 @@
       <div class="kv"><span>Carte</span><b class="num">{{ flow.maskedPan() }}</b></div>
       <div class="kv"><span>Date</span><b class="num">{{ res()?.respondedAt | frDate }}</b></div>
     </div>
-    <button class="btn btn-mer" style="margin-top:auto;height:50px" (click)="flow.restart(false)">Nouveau paiement</button>
+    <button class="btn btn-mer" style="margin-top:auto;height:50px" (click)="flow.done()">{{ flow.fromShop() ? 'Retour à la boutique' : 'Nouveau paiement' }}</button>
   }
   @case ('REFUSEE') {
     <div class="hero">
@@ -23,11 +23,18 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
       <div class="col" style="gap:2px"><b style="font-size:15px">{{ reason() }}</b><span class="num" style="font-size:11px;opacity:.7">{{ res()?.refusalCode }}</span></div>
     </div>
-    <span class="muted" style="font-size:13px;text-align:center">Aucun montant n'a été débité. Proposez un autre moyen de paiement.</span>
+    <span class="muted" style="font-size:13px;text-align:center">Aucun montant n'a été débité. {{ flow.canCorrect() ? 'Vérifiez la saisie, puis réessayez.' : flow.fromShop() ? 'Essayez un autre moyen de paiement.' : 'Proposez un autre moyen de paiement.' }}</span>
     <div class="row" style="margin-top:auto;gap:10px">
-      <button class="btn btn-white" style="border-radius:14px;flex:1" (click)="flow.cancel()">Annuler</button>
-      <button class="btn btn-mer" style="flex:1.4" (click)="flow.restart()">Essayer une autre carte</button>
+      <button class="btn btn-white" style="border-radius:14px;flex:1" (click)="flow.cancel()">{{ flow.fromShop() ? 'Retour au panier' : 'Annuler' }}</button>
+      @if (flow.canCorrect()) {
+        <button class="btn btn-mer" style="flex:1.4" (click)="flow.correct()">Corriger la saisie</button>
+      } @else {
+        <button class="btn btn-mer" style="flex:1.4" (click)="flow.restart()">Essayer une autre carte</button>
+      }
     </div>
+    @if (flow.canCorrect()) {
+      <button class="link" style="align-self:center;min-height:32px" (click)="flow.restart()">Essayer une autre carte</button>
+    }
   }
   @default {
     <div class="hero">

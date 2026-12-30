@@ -23,5 +23,6 @@ export class TerminalResultComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.flow.stopPolling();
+    this.flow.forgetRefusedCard();
   }
 }

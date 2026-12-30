@@ -2,11 +2,13 @@ import { Component } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed, discardPeriodicTasks, fakeAsync, tick } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { CreatePaymentRequest, RefusalCode, refusalMessage } from '../../core/models/payment.model';
 import { CartService, DEMO_PRODUCTS } from '../../core/services/cart.service';
 import { provideData } from '../../data/data.providers';
 import { PaymentFlowService } from './payment-flow.service';
+import { TerminalFormComponent } from './terminal-form/terminal-form.component';
+import { TerminalCardState } from './terminal-shell/terminal-shell.component';
 import { TerminalResultComponent } from './terminal-result/terminal-result.component';
 
 @Component({ standalone: true, template: '' })
@@ -32,6 +34,7 @@ describe('PaymentFlowService + A-09 result (CFL-65 payment result display)', () 
         provideData(false)
       ]
     });
+    TestBed.inject(CartService).clear();
     TestBed.inject(CartService).addProduct(DEMO_PRODUCTS[0]);
     flow = TestBed.inject(PaymentFlowService);
     httpMock = TestBed.inject(HttpTestingController);
@@ -88,6 +91,66 @@ describe('PaymentFlowService + A-09 result (CFL-65 payment result display)', () 
       flow.restart();
       tick();
     }
+  }));
+
+  function refuse(code: RefusalCode): string {
+    return payAndRender((req) => req.flush({
+      transactionId: flow.transactionId(), status: 'REFUSEE', refusalCode: code, amountMinor: 49900, currency: 'MAD', respondedAt: '2026-12-15T13:00:00Z'
+    }));
+  }
+
+  it('after a wrong CVV, "Corriger" reopens the form filled except the CVV, as a new payment of the same amount', fakeAsync(() => {
+    const amount = flow.amountMinor();
+    const refusedId = flow.transactionId();
+    expect(refuse('CVV_INVALIDE')).toContain('Corriger la saisie');
+
+    flow.correct();
+    tick();
+    const form = TestBed.createComponent(TerminalFormComponent);
+    form.detectChanges();
+
+    const card = TestBed.inject(TerminalCardState);
+    expect([card.name(), card.pan(), card.expiry()]).toEqual([CARD.name, CARD.pan, CARD.expiry]);
+    expect((form.nativeElement.querySelector('input[type="password"]') as HTMLInputElement).value).toBe('');
+    expect(flow.amountMinor()).toBe(amount);
+    expect(flow.fromShop()).toBeTrue();
+    expect(flow.transactionId()).not.toBe(refusedId);
+    // Read once: opening the form again shows nothing of the old card.
+    expect(flow.takePrefill()).toBeNull();
+  }));
+
+  it('does not offer to correct a refusal that is not a typing mistake, and forgets the card', fakeAsync(() => {
+    const text = refuse('SOLDE_INSUFFISANT');
+    expect(text).not.toContain('Corriger la saisie');
+    expect(text).toContain('Essayer une autre carte');
+    flow.correct();
+    tick();
+    expect(flow.takePrefill()).toBeNull();
+  }));
+
+  it('forgets the refused card when the result screen is left', fakeAsync(() => {
+    refuse('CVV_INVALIDE');
+    flow.forgetRefusedCard();
+    flow.correct();
+    tick();
+    expect(flow.takePrefill()).toBeNull();
+  }));
+
+  it('goes back to the cart, still full, when a shop payment is cancelled', fakeAsync(() => {
+    expect(refuse('CVV_INVALIDE')).toContain('Retour au panier');
+    flow.cancel();
+    tick();
+    expect(TestBed.inject(Router).url).toBe('/panier');
+    expect(TestBed.inject(CartService).items().length).toBe(1);
+  }));
+
+  it('fills the form again without the CVV after a technical error', fakeAsync(() => {
+    flow.payByCard({ ...CARD });
+    tick(450);
+    httpMock.expectOne(URL).flush({}, { status: 500, statusText: 'Server Error' });
+    tick(3500);
+    expect(flow.step()).toBe('form');
+    expect(flow.takePrefill()).toEqual({ name: CARD.name, pan: CARD.pan, expiry: CARD.expiry });
   }));
 
   it('displays pending status when EN_ATTENTE and never marks as accepted', fakeAsync(() => {

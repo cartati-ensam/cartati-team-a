@@ -4,13 +4,18 @@ import { Observable, Subscription, combineLatest, interval, of, timer } from 'rx
 import { catchError, map, switchMap, takeWhile } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
 import { maskPan, uuid } from '../../core/format';
-import { CartItem, PaymentChannel, PaymentResponse } from '../../core/models/payment.model';
+import { CartItem, PaymentChannel, PaymentResponse, RefusalCode } from '../../core/models/payment.model';
 import { CartService } from '../../core/services/cart.service';
 import { errorMessage } from '../../data/missing-endpoint';
 import { PaymentApi } from '../../data/payment/payment.api';
 
 export interface CardInput { name: string; pan: string; expiry: string; cvv: string }
+/** What may be shown again after a refusal: never the CVV, the client always types it again. */
+export type CardPrefill = Omit<CardInput, 'cvv'>;
 export type FlowStep = 'form' | 'proc' | 'otp' | 'result';
+
+/** Refusals that can come from a typing mistake: the client corrects the form instead of starting over. */
+const TYPING_MISTAKES: RefusalCode[] = ['CVV_INVALIDE', 'CARTE_INCONNUE', 'CARTE_EXPIREE'];
 
 /** Highest amount the cashier can type on the terminal: 1 000 000,00 MAD. */
 export const MAX_TERMINAL_AMOUNT_MINOR = 100_000_000;
@@ -21,7 +26,8 @@ export const MAX_TERMINAL_AMOUNT_MINOR = 100_000_000;
  *  - the transactionId and the idempotency key are created once; a double click resends the SAME request;
  *  - no answer / timeout (status 0 or 504) => EN_ATTENTE, never accepted by default;
  *  - the OTP is resubmitted with the same transactionId.
- * The card number and CVV stay in memory only for the OTP resubmit, and are wiped at the end.
+ * The card number and CVV stay in memory only for the OTP resubmit. The CVV is wiped at the end; name, number
+ * and expiry are kept (memory only) just long enough to correct a typing mistake.
  */
 @Injectable({ providedIn: 'root' })
 export class PaymentFlowService {
@@ -50,8 +56,16 @@ export class PaymentFlowService {
   /** Shop orders pay online (ECOMMERCE); the terminal opened from the merchant space is a TPE. */
   readonly fromShop = computed(() => this.channel() === 'ECOMMERCE');
 
+  /** "Corriger la saisie" is offered: the refusal can be a typing mistake on the card form. */
+  readonly canCorrect = computed(() => {
+    const res = this.response();
+    return this.method() === 'card' && res?.status === 'REFUSEE' && !!res.refusalCode && TYPING_MISTAKES.includes(res.refusalCode);
+  });
+
   private idempotencyKey = uuid();
   private card: CardInput | null = null;
+  private refusedCard: CardPrefill | null = null;
+  private prefill: CardPrefill | null = null;
   private pollSub?: Subscription;
 
   /** A-04: creates the transactionId for the cart (Team A owns it end to end). */
@@ -159,14 +173,48 @@ export class PaymentFlowService {
     });
   }
 
-  /** "Annuler le paiement" on A-08, or "Annuler" after a refusal: back to an empty form. */
+  /** "Annuler" on A-08 or after a refusal. Shop: back to the cart, still full. Terminal: back to an empty form. */
   cancel(): void {
+    if (this.fromShop()) {
+      this.reset();
+      void this.router.navigate(['/panier']);
+      return;
+    }
+    this.restart(false);
+  }
+
+  /** "Corriger la saisie": a new payment (new transactionId), same amount, the form filled again except the CVV. */
+  correct(): void {
+    const card = this.refusedCard;
+    this.restart();
+    this.prefill = card;
+  }
+
+  /** Read once by the card form when it opens. */
+  takePrefill(): CardPrefill | null {
+    const card = this.prefill;
+    this.prefill = null;
+    return card;
+  }
+
+  /** The result screen is left: nothing of the refused card stays in memory. */
+  forgetRefusedCard(): void {
+    this.refusedCard = null;
+  }
+
+  /** "Nouveau paiement" / "Retour à la boutique" after an accepted payment. */
+  done(): void {
+    if (this.fromShop()) {
+      this.reset();
+      void this.router.navigate(['/boutique']);
+      return;
+    }
     this.restart(false);
   }
 
   /**
    * "Essayer une autre carte": new transactionId, same amount.
-   * "Nouveau paiement" passes keepAmount = false: the cashier types the next amount.
+   * "Nouveau paiement" on the terminal passes keepAmount = false: the cashier types the next amount.
    */
   restart(keepAmount = true): void {
     const amount = this.amountMinor();
@@ -234,6 +282,9 @@ export class PaymentFlowService {
         return;
       }
       this.error.set(errorMessage(err));
+      // Technical error: back to the form, filled again except the CVV.
+      this.prefill = this.withoutCvv();
+      this.card = null;
       this.step.set('form');
       void this.router.navigate([this.method() === 'qr' ? '/paiement/qr' : '/paiement/carte']);
     });
@@ -260,7 +311,12 @@ export class PaymentFlowService {
     }
   }
 
+  private withoutCvv(): CardPrefill | null {
+    return this.card && { name: this.card.name, pan: this.card.pan, expiry: this.card.expiry };
+  }
+
   private finish(res: PaymentResponse): void {
+    this.refusedCard = this.canCorrect() ? this.withoutCvv() : null;
     this.card = null;
     if (res.status === 'AUTORISEE' && this.fromShop()) {
       this.cart.clear();
@@ -272,6 +328,8 @@ export class PaymentFlowService {
     this.transactionId.set(uuid());
     this.idempotencyKey = uuid();
     this.card = null;
+    this.refusedCard = null;
+    this.prefill = null;
     this.step.set('form');
     this.phase.set(0);
     this.sending.set(false);

@@ -11,6 +11,7 @@ describe('CheckoutComponent (A-04)', () => {
   let flow: PaymentFlowService;
 
   beforeEach(async () => {
+    sessionStorage.clear();
     await TestBed.configureTestingModule({
       imports: [CheckoutComponent],
       providers: [provideRouter([]), provideData(true)]
