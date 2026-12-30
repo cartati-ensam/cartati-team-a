@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.http.Fault;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -41,6 +42,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -238,6 +240,80 @@ class MerchantRefundIntegrationTest {
                 .andExpect(status().isForbidden());
 
         switchStub.verify(0, postRequestedFor(urlEqualTo("/api/switch/refunds")));
+    }
+
+    /** CFL-170: the bank may have credited before the timeout, so only the same refundId can be sent again. */
+    @Test
+    void refundStaysPendingAfterATimeoutAndOnlyTheSameRefundIdCanBeRetried() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID merchantId = createMerchant(owner, "RC-TIMEOUT-" + owner);
+        UUID txId = UUID.randomUUID();
+        projectCapturedTransaction(txId, merchantId, 10000L);
+        UUID refundId = UUID.randomUUID();
+        UUID otherRefundId = UUID.randomUUID();
+
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/refunds"))
+                .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+        sendRefund(owner, txId, refundId, 3000L)
+                .andExpect(status().isGatewayTimeout())
+                .andExpect(jsonPath("$.code").value("UPSTREAM_TIMEOUT"));
+        assertThat(refundRepository.findById(refundId)).get().extracting("status").isEqualTo("PENDING");
+
+        switchStub.resetAll();
+        stubRefund(refundId, txId, "REMBOURSEE", null);
+        sendRefund(owner, txId, otherRefundId, 3000L)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REFUND_PENDING"));
+        switchStub.verify(0, postRequestedFor(urlEqualTo("/api/switch/refunds")));
+
+        sendRefund(owner, txId, refundId, 3000L)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REMBOURSEE"))
+                .andExpect(jsonPath("$.refundedMinor").value(3000));
+    }
+
+    @Test
+    void refundStaysPendingWhenTheBankDoesNotConfirm() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID merchantId = createMerchant(owner, "RC-BANK-" + owner);
+        UUID txId = UUID.randomUUID();
+        projectCapturedTransaction(txId, merchantId, 10000L);
+        UUID refundId = UUID.randomUUID();
+        stubRefund(refundId, txId, "REFUSEE", "BANQUE_INDISPONIBLE");
+
+        sendRefund(owner, txId, refundId, 3000L).andExpect(status().isGatewayTimeout());
+
+        assertThat(refundRepository.findById(refundId)).get().extracting("status").isEqualTo("PENDING");
+    }
+
+    @Test
+    void aCertainRefusalDoesNotBlockTheNextRefund() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID merchantId = createMerchant(owner, "RC-REFUSED-" + owner);
+        UUID txId = UUID.randomUUID();
+        projectCapturedTransaction(txId, merchantId, 10000L);
+        UUID refused = UUID.randomUUID();
+        switchStub.stubFor(WireMock.post(urlEqualTo("/api/switch/refunds"))
+                .willReturn(aResponse().withStatus(409)));
+
+        sendRefund(owner, txId, refused, 3000L)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REFUND_CONFLICT"));
+        assertThat(refundRepository.findById(refused)).isEmpty();
+
+        switchStub.resetAll();
+        UUID next = UUID.randomUUID();
+        stubRefund(next, txId, "REMBOURSEE", null);
+        sendRefund(owner, txId, next, 3000L).andExpect(status().isOk());
+    }
+
+    private ResultActions sendRefund(UUID owner, UUID txId, UUID refundId, long amountMinor) throws Exception {
+        return mockMvc.perform(post("/api/merchants/transactions/{txId}/refund", txId)
+                .header("X-User-Id", owner)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"refundId":"%s","transactionId":"%s","amountMinor":%d,"currency":"MAD"}
+                        """.formatted(refundId, txId, amountMinor)));
     }
 
     private void projectCapturedTransaction(UUID txId, UUID merchantId, long amountMinor) {

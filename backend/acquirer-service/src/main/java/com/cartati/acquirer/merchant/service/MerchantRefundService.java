@@ -6,6 +6,7 @@ import com.cartati.acquirer.merchant.domain.MerchantTransaction;
 import com.cartati.acquirer.merchant.dto.MerchantRefundRequest;
 import com.cartati.acquirer.merchant.dto.MerchantRefundResponse;
 import com.cartati.acquirer.merchant.exception.BusinessException;
+import com.cartati.acquirer.merchant.exception.ConflictException;
 import com.cartati.acquirer.merchant.exception.ForbiddenException;
 import com.cartati.acquirer.merchant.exception.NotFoundException;
 import com.cartati.acquirer.merchant.repository.MerchantRefundRepository;
@@ -14,13 +15,14 @@ import com.cartati.acquirer.merchant.repository.MerchantTransactionRepository;
 import com.cartati.acquirer.payment.service.PaymentRefundService;
 import com.cartati.acquirer.payment.service.SwitchRefundCommand;
 import com.cartati.acquirer.payment.service.SwitchRefundResult;
+import com.cartati.common.status.RefusalCode;
 import com.cartati.common.status.TransactionStatus;
 import com.cartati.common.time.DateTimes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -40,18 +42,24 @@ public class MerchantRefundService {
     private final MerchantTransactionRepository transactions;
     private final MerchantRepository merchants;
     private final PaymentRefundService paymentRefundService;
+    private final TransactionTemplate transaction;
 
     public MerchantRefundService(MerchantRefundRepository refunds,
                                  MerchantTransactionRepository transactions,
                                  MerchantRepository merchants,
-                                 PaymentRefundService paymentRefundService) {
+                                 PaymentRefundService paymentRefundService,
+                                 TransactionTemplate transaction) {
         this.refunds = refunds;
         this.transactions = transactions;
         this.merchants = merchants;
         this.paymentRefundService = paymentRefundService;
+        this.transaction = transaction;
     }
 
-    @Transactional
+    /**
+     * Two transactions (CFL-170): PENDING is committed before the switch call, so a timeout cannot erase it.
+     * The refund then stays PENDING and only the same refundId can be sent again: never a second credit.
+     */
     public MerchantRefundResponse refund(UUID userId, UUID transactionId, MerchantRefundRequest request) {
         if (userId == null) {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "X-User-Id is required");
@@ -65,6 +73,16 @@ public class MerchantRefundService {
                     "transactionId in path does not match request body");
         }
 
+        transaction.executeWithoutResult(status -> reserve(userId, transactionId, request));
+        SendResult result = transaction.execute(status -> send(transactionId, request.refundId()));
+        if (result.rejection() != null) {
+            throw result.rejection();
+        }
+        return result.response();
+    }
+
+    /** First transaction: checks the request and saves the refund as PENDING. */
+    private void reserve(UUID userId, UUID transactionId, MerchantRefundRequest request) {
         Merchant caller = merchants.findByOwnerUserId(userId)
                 .orElseThrow(() -> new ForbiddenException("No merchant linked to user " + userId));
 
@@ -88,11 +106,13 @@ public class MerchantRefundService {
         MerchantRefund refund = refunds.findById(request.refundId()).orElse(null);
         if (refund != null) {
             assertSameRequest(refund, tx, request);
-            if (!STATUS_PENDING.equals(refund.getStatus())) {
-                return response(refund, tx, refundedTotal(tx.getTransactionId()));
-            }
-            // Existing PENDING refund: reuse same refundId and retry the switch call.
+            // Already answered, or PENDING: send() replays the answer or retries with the same refundId.
         } else {
+            if (!refunds.findByTransactionIdAndStatusInOrderByCreatedAtAsc(
+                    transactionId, List.of(STATUS_PENDING)).isEmpty()) {
+                throw new BusinessException(HttpStatus.CONFLICT, "REFUND_PENDING",
+                        "Another refund of this transaction is still pending");
+            }
             long reserved = refunds.sumAmountByTransactionIdAndStatusIn(transactionId, List.of(STATUS_PENDING, STATUS_REFUNDED));
             if (reserved + request.amountMinor() > tx.getCapturedAmountMinor()) {
                 throw new BusinessException(HttpStatus.CONFLICT, "REFUND_AMOUNT_EXCEEDS_CAPTURED",
@@ -110,11 +130,39 @@ public class MerchantRefundService {
             refund.setRequestedAt(now);
             refund.setCreatedAt(now);
             refund.setUpdatedAt(now);
-            refund = refunds.saveAndFlush(refund);
+            refunds.saveAndFlush(refund);
+        }
+    }
+
+    /**
+     * Second transaction: the payment stays locked during the call, so two identical requests run one after
+     * the other. Unknown result (timeout, 5xx, bank unavailable): exception, the refund stays PENDING.
+     */
+    private SendResult send(UUID transactionId, UUID refundId) {
+        MerchantTransaction tx = transactions.findByIdForUpdate(transactionId).orElseThrow();
+        MerchantRefund refund = refunds.findById(refundId)
+                .orElseThrow(() -> new ConflictException("REFUND_CONFLICT", "Refund was rejected by the switch"));
+        if (!STATUS_PENDING.equals(refund.getStatus())) {
+            return new SendResult(response(refund, tx, refundedTotal(transactionId)), null);
         }
 
-        SwitchRefundResult switchResponse = callSwitch(refund);
-        refund.setStatus(switchResponse.status() != null ? switchResponse.status().name() : STATUS_PENDING);
+        SwitchRefundResult switchResponse;
+        try {
+            switchResponse = callSwitch(refund);
+        } catch (RestClientResponseException ex) {
+            BusinessException rejection = mapSwitchError(ex);
+            if (!ex.getStatusCode().is4xxClientError()) {
+                throw rejection;
+            }
+            // Certain refusal: nothing was credited, the PENDING row must not block the next refund.
+            refunds.delete(refund);
+            return new SendResult(null, rejection);
+        }
+        if (switchResponse.refusalCode() == RefusalCode.BANQUE_INDISPONIBLE) {
+            throw new BusinessException(HttpStatus.GATEWAY_TIMEOUT, "UPSTREAM_TIMEOUT",
+                    "Bank did not confirm the refund, retry with the same refundId");
+        }
+        refund.setStatus(switchResponse.status().name());
         refund.setRefusalCode(switchResponse.refusalCode() != null ? switchResponse.refusalCode().name() : null);
         refund.setRespondedAt(switchResponse.respondedAt());
         refund.setUpdatedAt(Instant.now());
@@ -123,7 +171,7 @@ public class MerchantRefundService {
         long refundedTotal = refundedTotal(transactionId);
         log.info("Refund processed refundId={} txn={} status={} amountMinor={} refundedMinor={} capturedMinor={}",
                 refund.getRefundId(), transactionId, refund.getStatus(), refund.getAmountMinor(), refundedTotal, tx.getCapturedAmountMinor());
-        return response(refund, tx, refundedTotal);
+        return new SendResult(response(refund, tx, refundedTotal), null);
     }
 
     private SwitchRefundResult callSwitch(MerchantRefund refund) {
@@ -141,7 +189,7 @@ public class MerchantRefundService {
             }
             return response;
         } catch (RestClientResponseException ex) {
-            throw mapSwitchError(ex);
+            throw ex; // HTTP answer from the switch: send() decides
         } catch (RestClientException ex) {
             log.warn("Switch refund call failed refundId={} txn={}: {}", refund.getRefundId(), refund.getTransactionId(), ex.getMessage());
             throw new BusinessException(HttpStatus.GATEWAY_TIMEOUT, "UPSTREAM_TIMEOUT", "Switch refund call timed out");
@@ -198,5 +246,9 @@ public class MerchantRefundService {
                 tx.getCapturedAmountMinor(),
                 refundedMinor,
                 refund.getRespondedAt());
+    }
+
+    /** The answer to give, or the certain refusal to throw once the deletion is committed. */
+    private record SendResult(MerchantRefundResponse response, BusinessException rejection) {
     }
 }
