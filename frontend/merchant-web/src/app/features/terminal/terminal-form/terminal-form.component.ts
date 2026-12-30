@@ -181,6 +181,13 @@ export class TerminalFormComponent implements OnInit, OnDestroy {
     if (this.flow.step() !== 'form') {
       this.flow.step.set('form');
     }
+    // Correcting a refused payment: only the CVV has to be typed again.
+    const kept = this.mode() === 'card' ? this.flow.takePrefill() : null;
+    if (kept) {
+      this.card.name.set(kept.name);
+      this.card.pan.set(kept.pan);
+      this.card.expiry.set(kept.expiry);
+    }
     // Coming back with an amount already set ("Essayer une autre carte", switching Carte/QR): show it.
     if (!this.flow.fromShop() && this.flow.amountMinor() > 0) {
       this.amountText.set(formatAmount(this.flow.amountMinor()));

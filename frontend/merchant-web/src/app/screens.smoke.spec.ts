@@ -62,6 +62,7 @@ describe('Screens smoke test (mock data)', () => {
 
   for (const [name, type, inputs, expected] of cases) {
     it(`renders ${name}`, fakeAsync(() => {
+      TestBed.inject(CartService).clear();
       TestBed.inject(CartService).addProduct(DEMO_PRODUCTS[0]);
       const text = render(type, inputs);
       expected.forEach((e) => expect(text).toContain(e));
