@@ -58,7 +58,9 @@ export class TransactionDetailComponent implements OnInit {
   protected readonly tooMuch = computed(() => this.amountMinor() > this.remaining());
   protected readonly amountOk = computed(() => this.amountMinor() > 0 && !this.tooMuch());
   protected readonly refundTitle = computed(() => ({ edit: 'Rembourser', confirm: 'Confirmer le remboursement', done: 'Remboursement envoyé' })[this.refundStep()]);
-  /** One refundId per modal opening: a double click on "Confirmer" cannot refund twice. */
+  /** CFL-170: sent, but no certain answer. The bank may have paid: same refundId, same amount, no "Modifier". */
+  protected readonly refundLocked = signal(false);
+  /** One refundId per refund: a double click or a retry after a timeout cannot refund twice. */
   private refundId = uuid();
 
   // A-14 state
@@ -88,11 +90,32 @@ export class TransactionDetailComponent implements OnInit {
   }
 
   protected openRefund(): void {
-    this.refundId = uuid();
-    this.refundStep.set('edit');
     this.refundError.set(null);
-    this.setMode('part');
     this.refundOpen.set(true);
+    if (this.tx()?.pendingRefund) {
+      this.resumePending();
+    } else if (!this.refundLocked()) {
+      this.newRefund();
+    }
+  }
+
+  private newRefund(): void {
+    this.refundId = uuid();
+    this.refundLocked.set(false);
+    this.refundStep.set('edit');
+    this.setMode('part');
+  }
+
+  /** The backend still has a PENDING refund: send exactly the same one again. */
+  private resumePending(): void {
+    const pending = this.tx()?.pendingRefund;
+    if (pending) {
+      this.refundId = pending.refundId;
+      this.mode.set('part');
+      this.amt.set(formatAmount(pending.amountMinor));
+      this.refundLocked.set(true);
+      this.refundStep.set('confirm');
+    }
   }
 
   protected closeRefund(): void {
@@ -121,14 +144,41 @@ export class TransactionDetailComponent implements OnInit {
     this.api.refund(this.ctx.id(), { refundId: this.refundId, transactionId: t.transactionId, amountMinor: this.amountMinor(), currency: 'MAD' }).subscribe({
       next: (updated) => {
         this.busy.set(false);
-        this.tx.set(updated);
-        this.refundStep.set('done');
-        this.toast.show(`Remboursement de ${formatAmount(this.amountMinor())} MAD envoyé`);
+        this.refundDone(updated);
       },
-      error: (e: HttpErrorResponse) => {
+      error: (e: HttpErrorResponse) => this.afterRefundError(errorMessage(e, 'Remboursement refusé.'))
+    });
+  }
+
+  private refundDone(updated: MerchantTransactionDetail): void {
+    this.tx.set(updated);
+    this.refundLocked.set(false);
+    this.refundStep.set('done');
+    this.toast.show(`Remboursement de ${formatAmount(this.amountMinor())} MAD envoyé`);
+  }
+
+  /** An error does not say whether the bank paid: ask the backend before allowing another refund. */
+  private afterRefundError(message: string): void {
+    this.refundLocked.set(true);
+    this.api.transaction(this.ctx.id(), this.id()).subscribe({
+      next: (t) => {
         this.busy.set(false);
-        this.refundStep.set('edit');
-        this.refundError.set(errorMessage(e, 'Remboursement refusé.'));
+        if (t.refunds.some((r) => r.refundId === this.refundId && r.status === 'REMBOURSEE')) {
+          this.refundDone(t);
+          return;
+        }
+        this.tx.set(t);
+        this.refundError.set(message);
+        if (t.pendingRefund) {
+          this.resumePending();
+        } else {
+          this.newRefund();
+        }
+      },
+      // Still unknown: stay on "confirm" with the same refundId and amount.
+      error: () => {
+        this.busy.set(false);
+        this.refundError.set(message);
       }
     });
   }

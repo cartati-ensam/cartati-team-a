@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -259,6 +260,12 @@ class MerchantRefundIntegrationTest {
                 .andExpect(jsonPath("$.code").value("UPSTREAM_TIMEOUT"));
         assertThat(refundRepository.findById(refundId)).get().extracting("status").isEqualTo("PENDING");
 
+        // the merchant web reads it to send the same refund again
+        mockMvc.perform(get("/api/merchants/{m}/transactions/{t}", merchantId, txId).header("X-User-Id", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingRefund.refundId").value(refundId.toString()))
+                .andExpect(jsonPath("$.pendingRefund.amountMinor").value(3000));
+
         switchStub.resetAll();
         stubRefund(refundId, txId, "REMBOURSEE", null);
         sendRefund(owner, txId, otherRefundId, 3000L)
@@ -270,6 +277,8 @@ class MerchantRefundIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REMBOURSEE"))
                 .andExpect(jsonPath("$.refundedMinor").value(3000));
+        mockMvc.perform(get("/api/merchants/{m}/transactions/{t}", merchantId, txId).header("X-User-Id", owner))
+                .andExpect(jsonPath("$.pendingRefund").doesNotExist());
     }
 
     @Test

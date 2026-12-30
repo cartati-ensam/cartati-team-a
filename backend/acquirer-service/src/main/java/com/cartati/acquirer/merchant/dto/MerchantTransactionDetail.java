@@ -3,6 +3,7 @@ package com.cartati.acquirer.merchant.dto;
 import com.cartati.acquirer.merchant.domain.MerchantTransactionChannel;
 import com.cartati.common.status.RefusalCode;
 import com.cartati.common.status.TransactionStatus;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.time.Instant;
 import java.util.List;
@@ -26,5 +27,6 @@ public record MerchantTransactionDetail(
         long capturedMinor,
         long refundedMinor,
         List<StatusTimelineEntry> timeline,
-        List<MerchantRefundDetail> refunds
+        List<MerchantRefundDetail> refunds,
+        @JsonInclude(JsonInclude.Include.NON_NULL) MerchantPendingRefund pendingRefund
 ) {}

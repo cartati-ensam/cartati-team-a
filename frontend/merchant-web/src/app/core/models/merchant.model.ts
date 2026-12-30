@@ -65,6 +65,8 @@ export interface MerchantTransactionDetail extends MerchantTransaction {
   refundedMinor: number;
   timeline: StatusEvent[];
   refunds: Refund[];
+  /** CFL-170: refund without a certain answer from the bank, to send again unchanged. */
+  pendingRefund?: { refundId: string; amountMinor: number };
 }
 
 export interface TransactionQuery {

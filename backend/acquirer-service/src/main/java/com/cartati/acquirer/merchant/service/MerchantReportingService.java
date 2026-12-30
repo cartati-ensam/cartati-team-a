@@ -8,6 +8,7 @@ import com.cartati.acquirer.merchant.domain.TerminalStatus;
 import com.cartati.acquirer.merchant.dto.DailyAmount;
 import com.cartati.acquirer.merchant.dto.DailyStatement;
 import com.cartati.acquirer.merchant.dto.MerchantDashboard;
+import com.cartati.acquirer.merchant.dto.MerchantPendingRefund;
 import com.cartati.acquirer.merchant.dto.MerchantRefundDetail;
 import com.cartati.acquirer.merchant.dto.MerchantTransactionDetail;
 import com.cartati.acquirer.merchant.dto.StatusCount;
@@ -53,6 +54,7 @@ public class MerchantReportingService {
     private static final ZoneId LOCAL_ZONE = ZoneId.of("Africa/Casablanca");
     private static final String STATUS_REFUNDED = "REMBOURSEE";
     private static final String STATUS_REFUSED = "REFUSEE";
+    private static final String STATUS_PENDING = "PENDING";
     private static final List<String> DECIDED_REFUND_STATUSES = List.of(STATUS_REFUNDED, STATUS_REFUSED);
     private static final Set<TransactionStatus> COLLECTED = EnumSet.of(
             TransactionStatus.CAPTUREE, TransactionStatus.REMBOURSEE);
@@ -122,13 +124,19 @@ public class MerchantReportingService {
         }
         timeline.sort(Comparator.comparing(StatusTimelineEntry::at));
 
+        MerchantPendingRefund pendingRefund = refunds.findByTransactionIdAndStatusInOrderByCreatedAtAsc(
+                        transactionId, List.of(STATUS_PENDING)).stream()
+                .findFirst()
+                .map(refund -> new MerchantPendingRefund(refund.getRefundId(), refund.getAmountMinor()))
+                .orElse(null);
+
         var row = MerchantTransactionService.toResponse(tx);
         return new MerchantTransactionDetail(
                 row.transactionId(), row.reference(), row.createdAt(), row.maskedPan(),
                 row.terminalId(), row.terminalLabel(), row.channel(), row.status(), row.refusalCode(),
                 row.amountMinor(), row.currency(), row.cardholderName(),
                 tx.getAuthorizationCode(), tx.getCapturedAmountMinor(), refundedMinor,
-                List.copyOf(timeline), List.copyOf(refundDetails));
+                List.copyOf(timeline), List.copyOf(refundDetails), pendingRefund);
     }
 
     @Transactional(readOnly = true)
