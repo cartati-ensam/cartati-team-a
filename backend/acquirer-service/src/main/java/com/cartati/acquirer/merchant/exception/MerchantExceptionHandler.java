@@ -32,13 +32,13 @@ public class MerchantExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleConflict(DataIntegrityViolationException ex) {
-        log.info("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+        log.info("Data integrity violation ({})", ex.getClass().getSimpleName());
         return problem(HttpStatus.CONFLICT, "CONFLICT", "Resource conflict");
     }
 
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception ex) {
-        log.error("Unexpected error", ex);
+        log.error("Unexpected error ({})", ex.getClass().getSimpleName());
         return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Unexpected internal error");
     }
 
