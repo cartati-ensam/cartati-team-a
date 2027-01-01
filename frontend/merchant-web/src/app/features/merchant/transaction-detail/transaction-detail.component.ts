@@ -78,11 +78,16 @@ export class TransactionDetailComponent implements OnInit {
   }
 
   protected color(e: StatusEvent): string {
-    return e.status === 'REFUND_PARTIAL' ? '#6D28D9' : STATUS_META[e.status].color;
+    return e.status === 'REFUND_PARTIAL' || this.isPartialRefund(e) ? '#6D28D9' : STATUS_META[e.status].color;
   }
 
   protected eventLabel(e: StatusEvent): string {
-    return e.status === 'REFUND_PARTIAL' ? 'Remboursement partiel' : STATUS_META[e.status].label;
+    return e.status === 'REFUND_PARTIAL' || this.isPartialRefund(e) ? 'Remboursement partiel' : STATUS_META[e.status].label;
+  }
+
+  /** The payment stays CAPTUREE after a partial refund: only the detail tells it from the capture itself. */
+  private isPartialRefund(e: StatusEvent): boolean {
+    return e.status === 'CAPTUREE' && !!e.detail?.startsWith('Remboursement partiel');
   }
 
   protected channel(t: MerchantTransactionDetail): string {

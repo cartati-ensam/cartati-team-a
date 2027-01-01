@@ -10,6 +10,7 @@ import com.cartati.acquirer.merchant.repository.MerchantTransactionRepository;
 import com.cartati.acquirer.merchant.repository.MerchantTransactionStatusEventRepository;
 import com.cartati.acquirer.merchant.repository.ProcessedEventRepository;
 import com.cartati.acquirer.merchant.repository.TerminalRepository;
+import com.cartati.common.status.TransactionStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
@@ -82,7 +83,10 @@ public class TransactionStatusChangedConsumer {
         transaction.setStatus(event.status());
         transaction.setPreviousStatus(event.previousStatus() != null ? event.previousStatus().name() : null);
         transaction.setRefusalCode(event.refusalCode());
-        transaction.setAuthorizationCode(event.authorizationCode());
+        // The code comes only with AUTORISEE (event contract): the capture must not erase it.
+        if (event.authorizationCode() != null || event.status() != TransactionStatus.CAPTUREE) {
+            transaction.setAuthorizationCode(event.authorizationCode());
+        }
         transaction.setAmountMinor(event.amountMinor());
         transaction.setCapturedAmountMinor(event.capturedAmountMinor());
         transaction.setCurrency(event.currency());

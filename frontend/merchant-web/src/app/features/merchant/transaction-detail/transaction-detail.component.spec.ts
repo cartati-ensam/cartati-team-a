@@ -116,4 +116,18 @@ describe('TransactionDetailComponent refund', () => {
     const ids = api.refund.calls.allArgs().map((args) => args[1].refundId);
     expect(ids[1]).not.toBe(ids[0]);
   });
+
+  it('tells a partial refund from the capture and from the total refund in the history', () => {
+    open({
+      ...TX, status: 'REMBOURSEE', refundedMinor: 10000, timeline: [
+        { status: 'CAPTUREE', at: '2026-12-30T10:00:00Z', detail: null as unknown as string },
+        { status: 'CAPTUREE', at: '2026-12-30T10:10:00Z', detail: 'Remboursement partiel RF-1' },
+        { status: 'REMBOURSEE', at: '2026-12-30T10:20:00Z', detail: 'Remboursement total RF-2' }
+      ]
+    });
+
+    const labels = Array.from(page.querySelectorAll('.tl-dot'))
+      .map((dot) => dot.parentElement?.nextElementSibling?.querySelector('b')?.textContent);
+    expect(labels).toEqual(['Encaissée', 'Remboursement partiel', 'Remboursée']);
+  });
 });

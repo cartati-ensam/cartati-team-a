@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -24,7 +25,12 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.http.Fault;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -316,6 +322,129 @@ class MerchantRefundIntegrationTest {
         sendRefund(owner, txId, next, 3000L).andExpect(status().isOk());
     }
 
+    @Test
+    void aPartialRefundKeepsThePaymentCaptured() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID merchantId = createMerchant(owner, "RC-PART-" + owner);
+        UUID txId = UUID.randomUUID();
+        projectCapturedTransaction(txId, merchantId, 1250L);
+
+        refundOk(owner, txId, UUID.randomUUID(), 500L);
+
+        expectStatusInDetailAndList(owner, merchantId, txId, "CAPTUREE");
+        readDetail(owner, merchantId, txId)
+                .andExpect(jsonPath("$.authorizationCode").value("FQ02W6"))
+                .andExpect(jsonPath("$.timeline[3].status").value("CAPTUREE"))
+                .andExpect(jsonPath("$.timeline[3].detail").value(startsWith("Remboursement partiel RF-")));
+    }
+
+    @Test
+    void partialRefundsThatReachTheTotalMakeThePaymentRefunded() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID merchantId = createMerchant(owner, "RC-TWO-" + owner);
+        UUID txId = UUID.randomUUID();
+        projectCapturedTransaction(txId, merchantId, 1250L);
+
+        refundOk(owner, txId, UUID.randomUUID(), 500L);
+        refundOk(owner, txId, UUID.randomUUID(), 750L);
+
+        expectStatusInDetailAndList(owner, merchantId, txId, "REMBOURSEE");
+        readDetail(owner, merchantId, txId)
+                .andExpect(jsonPath("$.authorizationCode").value("FQ02W6"))
+                .andExpect(jsonPath("$.refundedMinor").value(1250))
+                .andExpect(jsonPath("$.timeline[3].status").value("CAPTUREE"))
+                .andExpect(jsonPath("$.timeline[4].status").value("REMBOURSEE"))
+                .andExpect(jsonPath("$.timeline[4].detail").value(startsWith("Remboursement total RF-")));
+    }
+
+    @Test
+    void aFullRefundInOneGoMakesThePaymentRefunded() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID merchantId = createMerchant(owner, "RC-FULL-" + owner);
+        UUID txId = UUID.randomUUID();
+        projectCapturedTransaction(txId, merchantId, 1250L);
+
+        refundOk(owner, txId, UUID.randomUUID(), 1250L);
+
+        expectStatusInDetailAndList(owner, merchantId, txId, "REMBOURSEE");
+    }
+
+    @Test
+    void aRefundAboveTheRestIsRefusedAndChangesNothing() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID merchantId = createMerchant(owner, "RC-ABOVE-" + owner);
+        UUID txId = UUID.randomUUID();
+        projectCapturedTransaction(txId, merchantId, 1250L);
+        refundOk(owner, txId, UUID.randomUUID(), 500L);
+        UUID tooMuch = UUID.randomUUID();
+
+        sendRefund(owner, txId, tooMuch, 751L)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REFUND_AMOUNT_EXCEEDS_CAPTURED"));
+
+        assertThat(refundRepository.findById(tooMuch)).isEmpty();
+        switchStub.verify(1, postRequestedFor(urlEqualTo("/api/switch/refunds")));
+        expectStatusInDetailAndList(owner, merchantId, txId, "CAPTUREE");
+        readDetail(owner, merchantId, txId).andExpect(jsonPath("$.refundedMinor").value(500));
+    }
+
+    /** The payment is already REMBOURSEE when the second click arrives: same answer, one refund. */
+    @Test
+    void aDoubleClickOnTheLastRefundGivesTheSameAnswerAndOneRefund() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID merchantId = createMerchant(owner, "RC-DOUBLE-" + owner);
+        UUID txId = UUID.randomUUID();
+        projectCapturedTransaction(txId, merchantId, 1250L);
+        UUID refundId = UUID.randomUUID();
+        stubRefund(refundId, txId, "REMBOURSEE", null);
+
+        Callable<Integer> click = () -> sendRefund(owner, txId, refundId, 1250L)
+                .andReturn().getResponse().getStatus();
+        try (ExecutorService clicks = Executors.newFixedThreadPool(2)) {
+            for (Future<Integer> answer : clicks.invokeAll(List.of(click, click))) {
+                assertThat(answer.get()).isEqualTo(200);
+            }
+        }
+        sendRefund(owner, txId, refundId, 1250L)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refundedMinor").value(1250));
+
+        switchStub.verify(1, postRequestedFor(urlEqualTo("/api/switch/refunds")));
+        expectStatusInDetailAndList(owner, merchantId, txId, "REMBOURSEE");
+    }
+
+    @Test
+    void theAuthorizationCodeIsStillThereAfterTheCapture() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID merchantId = createMerchant(owner, "RC-CODE-" + owner);
+        UUID txId = UUID.randomUUID();
+        projectCapturedTransaction(txId, merchantId, 1250L);
+
+        readDetail(owner, merchantId, txId)
+                .andExpect(jsonPath("$.status").value("CAPTUREE"))
+                .andExpect(jsonPath("$.authorizationCode").value("FQ02W6"));
+    }
+
+    private void refundOk(UUID owner, UUID txId, UUID refundId, long amountMinor) throws Exception {
+        stubRefund(refundId, txId, "REMBOURSEE", null);
+        sendRefund(owner, txId, refundId, amountMinor).andExpect(status().isOk());
+    }
+
+    private ResultActions readDetail(UUID owner, UUID merchantId, UUID txId) throws Exception {
+        return mockMvc.perform(get("/api/merchants/{m}/transactions/{t}", merchantId, txId).header("X-User-Id", owner))
+                .andExpect(status().isOk());
+    }
+
+    private void expectStatusInDetailAndList(UUID owner, UUID merchantId, UUID txId, String expected) throws Exception {
+        readDetail(owner, merchantId, txId).andExpect(jsonPath("$.status").value(expected));
+        mockMvc.perform(get("/api/merchants/{m}/transactions", merchantId)
+                        .header("X-User-Id", owner).param("status", expected))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].transactionId").value(txId.toString()))
+                .andExpect(jsonPath("$.content[0].status").value(expected));
+    }
+
     private ResultActions sendRefund(UUID owner, UUID txId, UUID refundId, long amountMinor) throws Exception {
         return mockMvc.perform(post("/api/merchants/transactions/{txId}/refund", txId)
                 .header("X-User-Id", owner)
@@ -344,7 +473,8 @@ class MerchantRefundIntegrationTest {
                 new TransactionStatusChangedEvent(
                         UUID.randomUUID(), MerchantMessagingConfig.ROUTING_KEY, "1.0", Instant.now(),
                         txId, sequence, merchantId.toString(), "ECOMMERCE", previous, status,
-                        null, null, amountMinor, capturedMinor, "MAD", "497010******1234"));
+                        null, status == TransactionStatus.AUTORISEE ? "FQ02W6" : null,
+                        amountMinor, capturedMinor, "MAD", "497010******1234"));
     }
 
     private void stubRefund(UUID refundId, UUID txId, String status, String refusalCode) {
@@ -360,9 +490,9 @@ class MerchantRefundIntegrationTest {
                                   "transactionId":"%s",
                                   "status":"%s",
                                   "refusalCode":%s,
-                                  "respondedAt":"2026-12-20T10:00:00Z"
+                                  "respondedAt":"%s"
                                 }
-                                """.formatted(refundId, txId, status, refusal))));
+                                """.formatted(refundId, txId, status, refusal, Instant.now()))));
     }
 
     private UUID createMerchant(UUID ownerUserId, String legalId) throws Exception {

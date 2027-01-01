@@ -35,6 +35,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -116,7 +117,8 @@ class MerchantReportingIntegrationTest {
                 .andExpect(jsonPath("$.refundedMinor").value(2_000))
                 .andExpect(jsonPath("$.timeline.length()").value(4))
                 .andExpect(jsonPath("$.timeline[0].status").value("EN_ATTENTE"))
-                .andExpect(jsonPath("$.timeline[3].status").value("REMBOURSEE"))
+                .andExpect(jsonPath("$.timeline[3].status").value("CAPTUREE"))
+                .andExpect(jsonPath("$.timeline[3].detail").value(startsWith("Remboursement partiel RF-")))
                 .andExpect(jsonPath("$.refunds.length()").value(1))
                 .andExpect(jsonPath("$.refunds[0].refundId").value(refundId.toString()))
                 .andExpect(jsonPath("$.refunds[0].status").value("REMBOURSEE"))

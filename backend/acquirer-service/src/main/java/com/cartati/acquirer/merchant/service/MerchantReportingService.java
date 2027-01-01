@@ -118,8 +118,12 @@ public class MerchantReportingService {
                     refund.getAmountMinor()));
             if (refund.getStatus().equals(STATUS_REFUNDED)) {
                 Instant at = refund.getRespondedAt() != null ? refund.getRespondedAt() : refund.getCreatedAt();
-                timeline.add(new StatusTimelineEntry(TransactionStatus.REMBOURSEE, at,
-                        "Remboursement " + refundReference(refund.getRefundId())));
+                // A partial refund keeps the payment CAPTUREE (statuts-et-codes-de-refus.md, rule 5).
+                boolean total = runningRefunded >= tx.getCapturedAmountMinor();
+                timeline.add(new StatusTimelineEntry(
+                        total ? TransactionStatus.REMBOURSEE : TransactionStatus.CAPTUREE, at,
+                        (total ? "Remboursement total " : "Remboursement partiel ")
+                                + refundReference(refund.getRefundId())));
             }
         }
         timeline.sort(Comparator.comparing(StatusTimelineEntry::at));

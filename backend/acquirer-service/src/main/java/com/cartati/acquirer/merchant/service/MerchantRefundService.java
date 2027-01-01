@@ -91,7 +91,8 @@ public class MerchantRefundService {
         if (!caller.getId().toString().equals(tx.getMerchantId())) {
             throw new ForbiddenException("Transaction " + transactionId + " does not belong to merchant " + caller.getId());
         }
-        if (tx.getStatus() != TransactionStatus.CAPTUREE) {
+        // A known refundId is a retry: it gets its answer again, even once the payment is REMBOURSEE.
+        if (tx.getStatus() != TransactionStatus.CAPTUREE && !refunds.existsById(request.refundId())) {
             throw new BusinessException(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION",
                     "Refund is allowed only for CAPTUREE transactions");
         }
@@ -169,6 +170,11 @@ public class MerchantRefundService {
         refunds.save(refund);
 
         long refundedTotal = refundedTotal(transactionId);
+        if (refundedTotal == tx.getCapturedAmountMinor()) {
+            tx.setPreviousStatus(tx.getStatus().name());
+            tx.setStatus(tx.getStatus().transitionTo(TransactionStatus.REMBOURSEE));
+            tx.setUpdatedAt(Instant.now());
+        }
         log.info("Refund processed refundId={} txn={} status={} amountMinor={} refundedMinor={} capturedMinor={}",
                 refund.getRefundId(), transactionId, refund.getStatus(), refund.getAmountMinor(), refundedTotal, tx.getCapturedAmountMinor());
         return new SendResult(response(refund, tx, refundedTotal), null);
