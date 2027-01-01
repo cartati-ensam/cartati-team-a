@@ -46,6 +46,21 @@ class MerchantTerminalApiTest {
     private ObjectMapper objectMapper;
 
     @Test
+    void merchantNameGivesTheNameOnly() throws Exception {
+        UUID merchantId = createMerchant("Librairie Atlas", "RC-900", "ACTIVE");
+
+        mockMvc.perform(get("/api/acquirer/merchants/{id}/name", merchantId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id", is(merchantId.toString())))
+                .andExpect(jsonPath("$.name", is("Librairie Atlas")))
+                .andExpect(jsonPath("$.legalId").doesNotExist())
+                .andExpect(jsonPath("$.ownerUserId").doesNotExist());
+
+        mockMvc.perform(get("/api/acquirer/merchants/{id}/name", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void merchantCrudAndTerminalAttachmentFlow() throws Exception {
         UUID merchantId = createMerchant("Cafe Atlas", "RC-100", "ACTIVE");
         UUID otherMerchantId = createMerchant("Cafe Medina", "RC-200", "ACTIVE");

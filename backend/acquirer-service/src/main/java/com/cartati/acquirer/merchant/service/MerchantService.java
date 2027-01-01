@@ -3,6 +3,7 @@ package com.cartati.acquirer.merchant.service;
 import com.cartati.acquirer.merchant.domain.Merchant;
 import com.cartati.acquirer.merchant.domain.MerchantStatus;
 import com.cartati.acquirer.merchant.dto.MerchantCreateRequest;
+import com.cartati.acquirer.merchant.dto.MerchantNameResponse;
 import com.cartati.acquirer.merchant.dto.MerchantResponse;
 import com.cartati.acquirer.merchant.dto.MerchantUpdateRequest;
 import com.cartati.acquirer.merchant.exception.BusinessException;
@@ -50,6 +51,13 @@ public class MerchantService {
     @Transactional(readOnly = true)
     public MerchantResponse get(UUID merchantId) {
         return merchantMapper.toResponse(findMerchant(merchantId));
+    }
+
+    /** The name only, for the cardholder's history. 404 if unknown. */
+    @Transactional(readOnly = true)
+    public MerchantNameResponse name(UUID merchantId) {
+        Merchant merchant = findMerchant(merchantId);
+        return new MerchantNameResponse(merchant.getId(), merchant.getName());
     }
 
     /** MER-01: merchant linked to the connected user, set by the gateway in X-User-Id. */
