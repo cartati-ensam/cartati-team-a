@@ -13,10 +13,10 @@
           @if (t.status === 'AUTORISEE') { <span class="muted" style="font-size:13px">non encaissée · encaissez-la pour qu'elle passe en compensation ce soir, ou annulez-la</span> }
           @if (t.status === 'REFUSEE' && t.refusalCode) { <span class="num muted" style="font-size:12px">{{ t.refusalCode }}</span> }
         </div>
-        <span class="num amount">{{ t.amountMinor | mad:false }} <span style="font-size:20px">MAD</span></span>
+        <span class="num amount">{{ t.amountMinor | mad:false }} <span style="font-size:.45em">MAD</span></span>
         <span class="muted" style="font-size:14px">{{ t.terminalLabel }} · {{ t.createdAt | frDate }}{{ t.cardholderName ? ' · ' + t.cardholderName : '' }}</span>
       </div>
-      <div class="row right" style="gap:10px">
+      <div class="row right acts">
         <button class="btn btn-white" style="border-radius:14px" [disabled]="t.status !== 'AUTORISEE'" title="Possible uniquement avant l'encaissement" (click)="openCancel()">Annuler</button>
         @if (t.status === 'AUTORISEE') {
           <button class="btn btn-mer" title="Encaisser le paiement autorisé" (click)="openCapture()">
@@ -60,13 +60,13 @@
     <section class="glass glass-mer" style="padding:20px 10px 10px;display:flex;flex-direction:column;gap:8px">
       <b class="panel-title" style="padding:0 14px">Remboursements</b>
       @if (t.refunds.length) {
-        <div style="overflow-x:auto"><table class="dt">
+        <div style="overflow-x:auto"><table class="dt cards">
           <thead><tr><th>Date</th><th>Référence</th><th>Type</th><th>Statut</th><th style="text-align:right">Montant</th></tr></thead>
           <tbody>
             @for (r of t.refunds; track r.refundId) {
-              <tr><td class="num" style="font-size:13px">{{ r.createdAt | frDate:'short' }}</td><td class="num" style="font-size:13px">{{ r.reference }}</td>
-                <td>{{ r.type === 'TOTAL' ? 'Total' : 'Partiel' }}</td><td><app-status-badge [status]="r.status" /></td>
-                <td class="num" style="text-align:right;font-weight:600">{{ r.amountMinor | mad }}</td></tr>
+              <tr><td class="num c-date" style="font-size:13px">{{ r.createdAt | frDate:'short' }}</td><td class="num c-ref" style="font-size:13px">{{ r.reference }}</td>
+                <td class="c-card">{{ r.type === 'TOTAL' ? 'Total' : 'Partiel' }}</td><td class="c-stat"><app-status-badge [status]="r.status" /></td>
+                <td class="num c-amt" style="text-align:right;font-weight:600">{{ r.amountMinor | mad }}</td></tr>
             }
           </tbody></table></div>
       } @else {

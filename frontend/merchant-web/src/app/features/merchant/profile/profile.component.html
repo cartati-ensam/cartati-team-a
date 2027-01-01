@@ -21,12 +21,12 @@
         <div class="row" style="justify-content:space-between;align-items:baseline;padding:0 14px"><b class="panel-title">Terminaux</b>
           <span class="muted" style="font-size:13px">{{ activeCount() }} actif(s) · {{ terminals().length - activeCount() }} inactif(s)</span></div>
         @if (termError(); as e) { <div class="err-box" style="margin:8px">{{ e }}</div> }
-        <div style="overflow-x:auto"><table class="dt">
+        <div style="overflow-x:auto"><table class="dt cards">
           <thead><tr><th>ID</th><th>Libellé</th><th>Type</th><th>Statut</th></tr></thead>
           <tbody>
             @for (t of terminals(); track t.id) {
-              <tr><td class="num">{{ t.code ?? t.id.slice(0, 8) }}</td><td>{{ t.label }}</td><td>{{ t.type === 'QR' ? 'E-commerce / QR' : 'Terminal carte' }}</td>
-                <td><span class="badge" [class.b-card-act]="t.status === 'ACTIVE'" [class.b-card-exp]="t.status !== 'ACTIVE'">{{ t.status === 'ACTIVE' ? 'Actif' : 'Inactif' }}</span></td></tr>
+              <tr><td class="num c-date">{{ t.code ?? t.id.slice(0, 8) }}</td><td class="c-ref">{{ t.label }}</td><td class="c-stat">{{ t.type === 'QR' ? 'E-commerce / QR' : 'Terminal carte' }}</td>
+                <td class="c-amt"><span class="badge" [class.b-card-act]="t.status === 'ACTIVE'" [class.b-card-exp]="t.status !== 'ACTIVE'">{{ t.status === 'ACTIVE' ? 'Actif' : 'Inactif' }}</span></td></tr>
             } @empty {
               <tr><td colspan="4" class="muted">Aucun terminal.</td></tr>
             }

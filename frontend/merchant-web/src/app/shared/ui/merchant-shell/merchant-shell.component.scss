@@ -1,3 +1,9 @@
 .side { flex: none; }
 .logo { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #2F5BEA, #1E2F6B); display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
 .spacer { height: 40px; }
+/* Labels only in the bottom tab bar: on a wide screen the icon has its tooltip. */
+.nav-label { display: none; }
+@media screen and (max-width: 860px) {
+  .logo, .spacer { display: none; }
+  .nav-label { display: block; font-size: 10px; font-weight: 600; line-height: 1; white-space: nowrap; }
+}

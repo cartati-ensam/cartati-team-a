@@ -1,9 +1,18 @@
 .pick { padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.days { gap: 6px; flex-wrap: wrap; }
+.date { height: 44px; width: 200px; }
 .day { width: 44px; height: 44px; border-radius: 12px; border: 0; background: rgba(255, 255, 255, .6); font: 600 13px var(--font-ui); color: #16235A; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
 .day.on { background: #16235A; color: #fff; }
 .k { display: flex; flex-direction: column; gap: 6px; }
-.big { font-size: 28px; font-weight: 600; } .big small { font-size: 13px; }
+.big { font-size: clamp(22px, 1.9vw, 30px); font-weight: 600; } .big small { font-size: 13px; }
 .print-only { display: none; margin: 0; font-size: 20px; }
+@media screen and (max-width: 720px) {
+  .pick { padding: 14px 16px; }
+  .k:last-child { grid-column: 1 / -1; }
+  .days { width: 100%; flex-wrap: nowrap; }
+  .day { flex: 1 1 0; min-width: 0; }
+  .date { width: 100%; }
+}
 @media print {
   .no-print { display: none !important; }
   .print-only { display: block; }
