@@ -1,5 +1,18 @@
 .search { height: 42px; flex: 1; max-width: 380px; margin-left: auto; border-radius: 999px; }
 .filters { padding: 18px 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
 .f { height: 40px; }
+.amt { width: 110px; }
+.chips { gap: 6px; flex-wrap: wrap; }
 tr.click { cursor: pointer; }
 .chev { color: #4A5370; display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; }
+@media (max-width: 720px) {
+  .search { order: 5; flex: 1 0 100%; max-width: none; margin: 0 6px 2px -6px; }
+  .btn-white { margin-left: auto; }
+  .filters { padding: 16px; }
+  .filters > * { flex: 1 1 100%; min-width: 0; }
+  .filters > .d { flex: 1 1 130px; }
+  .amt { flex: 1; width: auto; min-width: 0; }
+  /* One line of filters to swipe instead of three lines of buttons. */
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; }
+  .chips .fc { flex: none; }
+}

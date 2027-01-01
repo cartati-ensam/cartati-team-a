@@ -11,12 +11,12 @@
 
   <section class="glass glass-mer pick no-print">
     <span class="lbl" style="color:#4A5370">Jour</span>
-    <div class="row" style="gap:6px;flex-wrap:wrap">
+    <div class="row days">
       @for (d of days; track d.iso) {
         <button class="day" [class.on]="date() === d.iso" [attr.aria-pressed]="date() === d.iso" (click)="select(d.iso)"><span style="font-size:10px;opacity:.75">{{ d.w }}</span>{{ d.n }}</button>
       }
     </div>
-    <span class="field right" style="height:44px;width:200px">
+    <span class="field right date">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5370" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
       <input class="num" type="date" [max]="days[6].iso" [value]="date()" (change)="select($any($event.target).value)" aria-label="Date du relevé">
     </span>
@@ -35,13 +35,13 @@
     <section class="glass glass-mer" style="padding:18px 10px 10px;display:flex;flex-direction:column;gap:6px">
       <b class="panel-title" style="padding:0 14px">Opérations du jour</b>
       @if (s.lines.length) {
-        <div style="overflow-x:auto"><table class="dt">
+        <div style="overflow-x:auto"><table class="dt cards">
           <thead><tr><th>Heure</th><th>Référence</th><th>Type</th><th>Carte</th><th>Statut</th><th style="text-align:right">Montant</th></tr></thead>
           <tbody>
             @for (o of s.lines; track o.reference + o.time) {
-              <tr><td class="num" style="font-size:13px">{{ o.time | frDate:'time' }}</td><td class="num" style="font-size:13px">{{ o.reference }}</td><td style="font-size:13px">{{ o.type }}</td>
-                <td class="num" style="font-size:13px">{{ o.maskedPan }}</td><td><app-status-badge [status]="o.status" /></td>
-                <td class="num" style="text-align:right;font-weight:600" [style.color]="lineColor(o)">{{ signed(o) }} MAD</td></tr>
+              <tr><td class="num c-date" style="font-size:13px">{{ o.time | frDate:'time' }}</td><td class="num c-ref" style="font-size:13px">{{ o.reference }}</td><td class="c-info" style="font-size:13px">{{ o.type }}</td>
+                <td class="num c-card" style="font-size:13px">{{ o.maskedPan }}</td><td class="c-stat"><app-status-badge [status]="o.status" /></td>
+                <td class="num c-amt" style="text-align:right;font-weight:600" [style.color]="lineColor(o)">{{ signed(o) }} MAD</td></tr>
             }
           </tbody></table></div>
       } @else {
